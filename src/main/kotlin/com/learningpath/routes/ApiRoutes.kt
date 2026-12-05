@@ -119,7 +119,8 @@ fun Application.configureRouting(
                 val step = path.steps.firstOrNull { it.id == stepId }
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
                 val req = runCatching { call.receive<TopicBreakdownRequest>() }.getOrDefault(TopicBreakdownRequest())
-                call.respond(agentService.explainSkillTopics(profile, step, req.focusTopic))
+                val coreTopics = service.coreTopicsFor(step.skillId)
+                call.respond(agentService.explainSkillTopics(profile, step, req.focusTopic, coreTopics))
             }
         }
     }

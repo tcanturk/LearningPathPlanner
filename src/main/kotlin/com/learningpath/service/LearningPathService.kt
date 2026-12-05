@@ -12,6 +12,9 @@ class LearningPathService(
 ) {
     fun listSkills(): List<SkillGraphNodeDto> = skillGraph.toGraphDtos()
 
+    fun coreTopicsFor(skillId: Int?): List<SubTopicLesson> =
+        skillGraph.metadataFor(skillId)?.coreTopics ?: emptyList()
+
     fun listProfiles(): List<UserProfile> = storage.listProfiles()
 
     fun getProfile(profileId: String): UserProfile? = storage.getProfile(profileId)
@@ -418,35 +421,56 @@ class LearningPathService(
 
         val knownById = currentSkills.mapNotNull { s -> s.skillId?.let { it to s } }.toMap()
 
-        // 1. Direct parent known (e.g. knows JavaScript -> learning Node.js)
-        node.parentId?.let { parentId ->
-            knownById[parentId]?.let { parentSkill ->
-                val score = (0.65 + levelBonus(parentSkill)).coerceIn(0.0, 1.0)
-                return round2(score) to "Strong match: knows parent ${parentSkill.name} (${parentSkill.level.name.lowercase()})"
+        var bestScore = 0.0
+        var bestReason = ""
+
+        fun consider(score: Double, reason: String) {
+            val clamped = round2(score.coerceIn(0.0, 0.95))
+            if (clamped > bestScore) {
+                bestScore = clamped
+                bestReason = reason
             }
         }
 
-        // 2. Direct child known (e.g. knows PostgreSQL -> formalizing SQL)
-        skillGraph.childrenOf(node.id).firstNotNullOfOrNull { child -> knownById[child.id] }?.let { childSkill ->
-            val score = (0.70 + levelBonus(childSkill)).coerceIn(0.0, 1.0)
-            return round2(score) to "Strong match: already uses child skill ${childSkill.name}"
+        // 1. Graph proximity (direct parent, child, sibling, transitive ancestor)
+        node.parentId?.let { parentId ->
+            knownById[parentId]?.let { parentSkill ->
+                consider(0.65 + levelBonus(parentSkill), "Strong match: knows parent ${parentSkill.name} (${parentSkill.level.name.lowercase()})")
+            }
         }
-
-        // 3. Sibling known (shares same non-null parent, e.g. knows MySQL -> learning PostgreSQL)
+        skillGraph.childrenOf(node.id).firstNotNullOfOrNull { child -> knownById[child.id] }?.let { childSkill ->
+            consider(0.70 + levelBonus(childSkill), "Strong match: already uses child skill ${childSkill.name}")
+        }
         if (node.parentId != null) {
             skillGraph.childrenOf(node.parentId).firstNotNullOfOrNull { sibling ->
                 if (sibling.id != node.id) knownById[sibling.id] else null
             }?.let { siblingSkill ->
-                val score = (0.55 + levelBonus(siblingSkill)).coerceIn(0.0, 1.0)
-                return round2(score) to "Related sibling: knows ${siblingSkill.name}"
+                consider(0.55 + levelBonus(siblingSkill), "Related sibling: knows ${siblingSkill.name}")
+            }
+        }
+        val ancestorIds = skillGraph.ancestorsOf(node.id).map { it.id }.toSet()
+        knownById.entries.firstOrNull { it.key in ancestorIds }?.value?.let { ancestorSkill ->
+            consider(0.45 + levelBonus(ancestorSkill), "Foundational ancestor: knows ${ancestorSkill.name}")
+        }
+
+        // 2. Universal concept-tag Jaccard similarity across branches (e.g. Java <-> C#)
+        val targetTags = skillGraph.conceptTagsFor(node.id)
+        if (targetTags.isNotEmpty()) {
+            for (known in currentSkills) {
+                val knownTags = skillGraph.conceptTagsFor(known.skillId)
+                if (knownTags.isEmpty()) continue
+                val intersection = targetTags.intersect(knownTags)
+                if (intersection.isEmpty()) continue
+                val unionSize = targetTags.union(knownTags).size
+                val jaccard = intersection.size.toDouble() / unionSize.toDouble()
+                val conceptScore = (jaccard * 0.75) + levelBonus(known)
+                val sharedSample = intersection.take(3).joinToString(", ")
+                consider(conceptScore, "Concept overlap with ${known.name} ($sharedSample)")
             }
         }
 
-        // 4. Transitive ancestor known (e.g. knows JavaScript -> learning Next.js via Node.js)
-        val ancestorIds = skillGraph.ancestorsOf(node.id).map { it.id }.toSet()
-        knownById.entries.firstOrNull { it.key in ancestorIds }?.value?.let { ancestorSkill ->
-            val score = (0.45 + levelBonus(ancestorSkill)).coerceIn(0.0, 1.0)
-            return round2(score) to "Foundational ancestor: knows ${ancestorSkill.name}"
+        if (bestScore > 0.0) {
+            return bestScore to bestReason
         }
 
         val baseline = if (currentSkills.size >= 3) 0.25 else 0.15

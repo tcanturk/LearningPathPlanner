@@ -176,11 +176,12 @@ class DeepSeekAgentService(
     suspend fun explainSkillTopics(
         profile: UserProfile,
         step: LearningStep,
-        focusTopic: String?
+        focusTopic: String?,
+        staticCoreTopics: List<SubTopicLesson> = emptyList()
     ): TopicBreakdownResponse {
         val apiKey = apiKeyProvider()?.trim().orEmpty()
         if (apiKey.isEmpty()) {
-            return topicBreakdownFallback(step, focusTopic, "DEEPSEEK_API_KEY is not configured; using structured topic template.")
+            return topicBreakdownFallback(step, focusTopic, staticCoreTopics, "DEEPSEEK_API_KEY is not configured; using structured topic catalog.")
         }
 
         val systemPrompt = """
@@ -208,6 +209,9 @@ class DeepSeekAgentService(
             appendLine("Target skill to learn & break down: ${step.skillName}")
             appendLine("Prerequisites: ${step.prerequisiteNames.ifEmpty { listOf("None") }.joinToString(", ")}")
             appendLine("Already completed sub-topics: ${step.completedSubTopics.ifEmpty { listOf("None") }.joinToString(", ")}")
+            if (staticCoreTopics.isNotEmpty()) {
+                appendLine("Canonical core topics for ${step.skillName}: ${staticCoreTopics.joinToString("; ") { it.title }}")
+            }
             if (!focusTopic.isNullOrBlank()) {
                 appendLine("Learner's specific focus request: $focusTopic")
             }
@@ -228,6 +232,7 @@ class DeepSeekAgentService(
             topicBreakdownFallback(
                 step,
                 focusTopic,
+                staticCoreTopics,
                 "DeepSeek tutor failed (${e::class.simpleName}); using deterministic topic breakdown."
             )
         }
@@ -340,35 +345,38 @@ class DeepSeekAgentService(
     private fun topicBreakdownFallback(
         step: LearningStep,
         focusTopic: String?,
+        staticCoreTopics: List<SubTopicLesson>,
         reason: String
     ): TopicBreakdownResponse {
         val skill = step.skillName
-        val subTopics = listOf(
-            SubTopicLesson(
-                title = "$skill Core Concepts & Types",
-                explanation = "Understand the foundational building blocks, syntax, and data model of $skill.",
-                example = "Create a minimal $skill module demonstrating core types and clean function boundaries.",
-                practiceTask = "Write 2 small unit-tested functions using $skill primitives."
-            ),
-            SubTopicLesson(
-                title = "Abstraction, Polymorphism & Composition",
-                explanation = "Structure $skill code into reusable interfaces, modules, or components without tight coupling.",
-                example = "Define a shared contract and two distinct implementations in $skill.",
-                practiceTask = "Refactor a conditional branch into a polymorphic or composed design."
-            ),
-            SubTopicLesson(
-                title = "Concurrency, Memory & Performance",
-                explanation = "Learn how $skill handles async/parallel execution, resource lifecycle, and memory/latency trade-offs.",
-                example = "Run two independent tasks concurrently and measure execution time.",
-                practiceTask = "Add timeout/error handling around an asynchronous $skill operation."
-            ),
-            SubTopicLesson(
-                title = "Production Integration & Testing",
-                explanation = "Connect $skill with real I/O or your target stack and verify edge cases.",
-                example = "Integration test covering both happy path and failure fallback.",
-                practiceTask = "Build a mini-feature in $skill and verify it with automated tests."
+        val subTopics = staticCoreTopics.ifEmpty {
+            listOf(
+                SubTopicLesson(
+                    title = "$skill Core Concepts & Types",
+                    explanation = "Understand the foundational building blocks, syntax, and data model of $skill.",
+                    example = "Create a minimal $skill module demonstrating core types and clean function boundaries.",
+                    practiceTask = "Write 2 small unit-tested functions using $skill primitives."
+                ),
+                SubTopicLesson(
+                    title = "Abstraction, Polymorphism & Composition",
+                    explanation = "Structure $skill code into reusable interfaces, modules, or components without tight coupling.",
+                    example = "Define a shared contract and two distinct implementations in $skill.",
+                    practiceTask = "Refactor a conditional branch into a polymorphic or composed design."
+                ),
+                SubTopicLesson(
+                    title = "Concurrency, Memory & Performance",
+                    explanation = "Learn how $skill handles async/parallel execution, resource lifecycle, and memory/latency trade-offs.",
+                    example = "Run two independent tasks concurrently and measure execution time.",
+                    practiceTask = "Add timeout/error handling around an asynchronous $skill operation."
+                ),
+                SubTopicLesson(
+                    title = "Production Integration & Testing",
+                    explanation = "Connect $skill with real I/O or your target stack and verify edge cases.",
+                    example = "Integration test covering both happy path and failure fallback.",
+                    practiceTask = "Build a mini-feature in $skill and verify it with automated tests."
+                )
             )
-        )
+        }
         val summary = buildString {
             append("Structured 4-part study breakdown for $skill (offline tutor mode).")
             if (!focusTopic.isNullOrBlank()) {

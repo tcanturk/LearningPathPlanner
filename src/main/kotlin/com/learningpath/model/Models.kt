@@ -236,6 +236,15 @@ data class SubTopicLesson(
 )
 
 @Serializable
+data class SkillMetadataEntry(
+    val skillId: Int,
+    val name: String,
+    val category: String = "general",
+    val conceptTags: List<String> = emptyList(),
+    val coreTopics: List<SubTopicLesson> = emptyList()
+)
+
+@Serializable
 data class TopicBreakdownResponse(
     val source: String,
     val model: String,

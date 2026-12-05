@@ -280,6 +280,41 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.OK, tutorRes.status)
         val tutor = json.decodeFromString<TopicBreakdownResponse>(tutorRes.bodyAsText())
         assertTrue(tutor.fallbackUsed)
-        assertEquals(4, tutor.subTopics.size)
+        assertTrue(tutor.subTopics.any { it.title.contains("Dockerfiles") })
+    }
+
+    @Test
+    fun `universal concept similarity scores Java to C# higher than unrelated skill`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        application {
+            module(storageRepository = ProfileStorageRepository(storageFile = null))
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Mert",
+                currentSkills = listOf(UserSkillInput(skillId = 56, name = "Java", level = SkillLevel.ADVANCED, yearsExperience = 4.0)),
+                goal = LearningGoalInput(title = "C# & Kubernetes", targetSkillIds = listOf(91, 88))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+        val gaps = json.decodeFromString<GapAnalysisResult>(client.get("/api/profiles/${profile.id}/gaps").bodyAsText())
+        val csharp = gaps.missingSkills.first { it.name == "C#" }
+        val k8s = gaps.missingSkills.first { it.name == "Kubernetes" }
+        assertTrue(csharp.similarityScore >= 0.70, "Expected C# similarity >= 0.70 for Java dev, got ${csharp.similarityScore}")
+        assertTrue(csharp.similarityScore > k8s.similarityScore)
+    }
+
+    @Test
+    fun `skill_metadata covers all 100 skills with concept tags and core topics`() {
+        val repo = com.learningpath.repository.SkillGraphRepository()
+        assertEquals(100, repo.allSkills.size)
+        for (skill in repo.allSkills) {
+            val meta = repo.metadataFor(skill.id)
+            assertNotNull(meta, "Missing metadata for ${skill.id}:${skill.name}")
+            assertTrue(meta.conceptTags.isNotEmpty(), "Missing conceptTags for ${skill.name}")
+            assertTrue(meta.coreTopics.isNotEmpty(), "Missing coreTopics for ${skill.name}")
+        }
     }
 }
