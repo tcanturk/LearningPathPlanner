@@ -17,6 +17,7 @@ data class SkillGraphNodeDto(
     val name: String,
     val parentId: Int? = null,
     val parentName: String? = null,
+    val category: String = "general",
     val childrenCount: Int = 0
 )
 
@@ -131,12 +132,17 @@ data class LearningStep(
     val id: String,
     val order: Int,
     val skillId: Int? = null,
+    val parentId: Int? = null,
     val skillName: String,
+    val category: String = "general",
     val prerequisiteNames: List<String> = emptyList(),
     val targetLevel: SkillLevel = SkillLevel.INTERMEDIATE,
     val estimatedHours: Int = 8,
+    val similarityScore: Double = 0.0,
+    val similarityReason: String = "",
     val milestoneNote: String = "",
     val status: StepStatus = StepStatus.PENDING,
+    val coreTopics: List<SubTopicLesson> = emptyList(),
     val completedSubTopics: List<String> = emptyList(),
     val isCustom: Boolean = false
 )

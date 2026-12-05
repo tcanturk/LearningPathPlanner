@@ -75,6 +75,7 @@ class SkillGraphRepository(
             name = node.name,
             parentId = node.parentId,
             parentName = node.parentId?.let { byId[it]?.name },
+            category = metadataFor(node.id)?.category ?: "general",
             childrenCount = childrenByParent[node.id]?.size ?: 0
         )
     }

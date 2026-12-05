@@ -1,168 +1,210 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Learning Path Planner — Kotlin + Ktor + DeepSeek</title>
+  <title>Learning Path Quest — Skill Tree & Roadmap</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo-dot"></span>
-      <div>
-        <h1>Learning Path Planner</h1>
-        <p class="subtitle">Kotlin + Ktor + Skill Graph + DeepSeek AI Coach</p>
+  <!-- Top HUD -->
+  <header class="hud">
+    <div class="hud-left">
+      <div class="brand">
+        <span class="brand-orb"></span>
+        <div>
+          <h1>Learning Path Quest</h1>
+          <p class="hud-sub" id="hudGoalTitle">Build your profile to generate a Quest Map</p>
+        </div>
       </div>
     </div>
-    <div class="profile-switcher">
-      <label for="profileSelect">Active Profile:</label>
-      <select id="profileSelect"></select>
-      <button id="newProfileBtn" class="btn btn-secondary">+ New Profile</button>
+
+    <div class="hud-progress" id="hudProgress">
+      <div class="hud-progress-meta">
+        <span id="hudPercent" class="hud-percent">0%</span>
+        <span id="hudCounts" class="hud-counts">0 / 0 Quests</span>
+        <button id="nextQuestBtn" class="btn btn-pill btn-primary" type="button" disabled>Next Quest →</button>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="hudProgressFill" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <select id="profileSelect" aria-label="Active Profile"></select>
+      <button id="editProfileBtn" class="btn btn-secondary" type="button">Edit Profile</button>
+      <button id="newProfileBtn" class="btn btn-secondary" type="button">+ New</button>
+      <button id="openReplanBtn" class="btn btn-ghost" type="button">Replan</button>
+      <button id="themeToggleBtn" class="btn btn-ghost" type="button" title="Toggle theme">☀/☾</button>
     </div>
   </header>
 
-  <main class="grid">
-    <!-- 1. Skill Profile -->
-    <section class="card" id="profileSection">
-      <div class="card-header">
-        <h2>1. Skill Profile & Goal</h2>
-        <span class="badge">Capability 1</span>
+  <!-- Main Workspace: Quest Map + Slide-over Detail Drawer -->
+  <div class="workspace">
+    <main class="map-pane" id="mapPane">
+      <div class="map-toolbar">
+        <div class="legend">
+          <span class="legend-item"><i class="dot dot-high"></i>High Match (≥65%)</span>
+          <span class="legend-item"><i class="dot dot-med"></i>Related (35–64%)</span>
+          <span class="legend-item"><i class="dot dot-low"></i>New (&lt;35%)</span>
+          <span class="legend-item"><i class="dot dot-progress"></i>In Progress</span>
+          <span class="legend-item"><i class="dot dot-done"></i>Done</span>
+        </div>
+
+        <div class="map-controls">
+          <input type="text" id="customQuestInput" placeholder="+ Add custom skill (e.g. GraphQL)" />
+          <button id="addCustomQuestBtn" class="btn btn-secondary btn-sm" type="button">Add Quest</button>
+          <button id="toggleExcludedBtn" class="btn btn-ghost btn-sm" type="button">Excluded (0)</button>
+        </div>
       </div>
 
-      <div class="form-row">
-        <label>Learner Name
-          <input type="text" id="learnerName" placeholder="e.g. Alex" />
+      <div id="impactBanner" class="impact-banner hidden"></div>
+
+      <!-- Quest Tree Canvas -->
+      <div class="quest-canvas" id="questCanvas">
+        <svg id="questConnectors" class="quest-connectors"></svg>
+        <div id="questTiers" class="quest-tiers"></div>
+      </div>
+
+      <div id="excludedDrawer" class="excluded-bar hidden"></div>
+    </main>
+
+    <!-- Quest Detail Drawer -->
+    <aside class="detail-drawer hidden" id="detailDrawer" aria-label="Quest Details">
+      <div class="drawer-header">
+        <div>
+          <span id="drawerOrderBadge" class="badge">Q1</span>
+          <span id="drawerCategoryBadge" class="badge badge-muted">language</span>
+          <h2 id="drawerTitle">Skill Name</h2>
+        </div>
+        <button id="closeDrawerBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+
+      <div id="drawerSimilarityBox" class="similarity-card"></div>
+
+      <div id="drawerPrereqs" class="drawer-section"></div>
+
+      <div class="drawer-actions" id="drawerActions"></div>
+
+      <div class="drawer-section">
+        <div class="section-head">
+          <h3>Core Sub-Topics & Practice</h3>
+          <span id="drawerTopicCount" class="muted">0/0</span>
+        </div>
+        <div id="drawerSubTopics" class="subtopics-list"></div>
+      </div>
+
+      <div class="drawer-section">
+        <button id="drawerAiTutorBtn" class="btn btn-accent btn-full" type="button">
+          ✨ Deepen with AI Tutor (DeepSeek)
+        </button>
+        <div id="drawerAiOutput" class="ai-output hidden"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Onboarding / Profile Modal -->
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Create Your Skill Profile</h2>
+          <p class="muted">Enter your current skills and target stack using the unified skill picker.</p>
+        </div>
+        <div class="modal-header-actions">
+          <button id="loadDemoBtn" class="btn btn-ghost btn-sm" type="button">Load Sample Profile</button>
+          <button id="closeProfileModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-grid">
+          <label>Learner Name
+            <input type="text" id="learnerName" placeholder="e.g. Deniz" />
+          </label>
+          <label>Goal Type
+            <select id="goalType">
+              <option value="ROLE">Role</option>
+              <option value="PROJECT">Project</option>
+              <option value="STACK">New Stack</option>
+            </select>
+          </label>
+        </div>
+
+        <label>Goal Title
+          <input type="text" id="goalTitle" placeholder="e.g. Full-Stack Cloud & TypeScript Engineer" />
         </label>
-        <label>Goal Type
-          <select id="goalType">
-            <option value="ROLE">Role</option>
-            <option value="PROJECT">Project</option>
-            <option value="STACK">New Stack</option>
-          </select>
+
+        <label>Experience Summary
+          <textarea id="experienceSummary" rows="2" placeholder="Briefly describe your background..."></textarea>
         </label>
-      </div>
 
-      <label class="full-width">Goal Title
-        <input type="text" id="goalTitle" placeholder="e.g. Full-Stack Cloud Engineer with Next.js & Kubernetes" />
-      </label>
-
-      <label class="full-width">Experience Summary
-        <textarea id="experienceSummary" rows="2" placeholder="e.g. 2 years building REST APIs with Python & SQL"></textarea>
-      </label>
-
-      <div class="subpanel">
-        <h3>Extract Skills from CV or Website (DeepSeek + Fallback)</h3>
-        <textarea id="cvTextInput" rows="2" placeholder="Paste CV / bio text (e.g. 3 years JavaScript, React.js, SQL, Docker)..."></textarea>
-        <div class="inline-controls">
-          <input type="text" id="websiteUrlInput" placeholder="Optional website URL (https://...)" />
-          <button id="extractSkillsBtn" class="btn btn-secondary" type="button">Extract Skills</button>
-        </div>
-      </div>
-
-      <div class="subpanel">
-        <h3>Current Skills</h3>
-        <div class="inline-controls">
-          <select id="currentSkillSelect"></select>
-          <select id="currentSkillLevel">
-            <option value="BEGINNER">Beginner</option>
-            <option value="INTERMEDIATE" selected>Intermediate</option>
-            <option value="ADVANCED">Advanced</option>
-          </select>
-          <input type="number" id="currentSkillYears" min="0" max="40" step="0.5" value="1" title="Years" />
-          <button id="addCurrentSkillBtn" class="btn btn-secondary" type="button">Add</button>
-        </div>
-        <div id="currentSkillsList" class="chip-list"></div>
-      </div>
-
-      <div class="subpanel">
-        <h3>Target Goal Skills (from Skill Graph)</h3>
-        <div class="inline-controls">
-          <select id="targetSkillSelect"></select>
-          <button id="addTargetSkillBtn" class="btn btn-secondary" type="button">Add Target</button>
-        </div>
-        <div id="targetSkillsList" class="chip-list"></div>
-      </div>
-
-      <div class="actions">
-        <button id="saveProfileBtn" class="btn btn-primary" type="button">Save Profile & Analyze</button>
-        <button id="loadDemoBtn" class="btn btn-ghost" type="button">Load Sample Profile</button>
-      </div>
-    </section>
-
-    <!-- 2. Gap Analysis -->
-    <section class="card" id="gapSection">
-      <div class="card-header">
-        <h2>2. Gap Analysis</h2>
-        <span class="badge">Capability 2</span>
-      </div>
-      <p class="muted" id="gapMeta">Save or select a profile to compute missing skills from <code>skills.json</code>.</p>
-
-      <div class="inline-controls">
-        <input type="text" id="customGapSkillInput" placeholder="Add additional skill (e.g. GraphQL, Terraform)" />
-        <button id="addGapSkillBtn" class="btn btn-secondary" type="button">+ Add Skill</button>
-      </div>
-
-      <div id="gapList" class="gap-list"></div>
-    </section>
-
-    <!-- 3 & 4. Learning Path + Progress Check -->
-    <section class="card card-wide" id="pathSection">
-      <div class="card-header">
-        <h2>3 & 4. Learning Path & Progress Check</h2>
-        <div class="badges">
-          <span class="badge">Capability 3</span>
-          <span class="badge">Capability 4</span>
-        </div>
-      </div>
-
-      <div class="progress-banner" id="progressBanner">
-        <div class="progress-stats">
-          <div>
-            <strong id="progressPercent">0%</strong>
-            <span id="progressCounts">0 / 0 steps done</span>
+        <!-- Unified Skill Picker -->
+        <div class="picker-box">
+          <div class="picker-header">
+            <h3>Unified Skill Picker</h3>
+            <div class="picker-filters">
+              <input type="text" id="skillSearchInput" placeholder="Search 100 skills..." />
+              <select id="skillCategoryFilter">
+                <option value="all">All Categories</option>
+              </select>
+            </div>
           </div>
-          <div id="nextStepBox" class="next-step-box">Next: —</div>
+
+          <div class="picker-controls">
+            <select id="unifiedSkillSelect"></select>
+            <select id="unifiedSkillLevel" title="Proficiency for Current Skill">
+              <option value="BEGINNER">Beginner</option>
+              <option value="INTERMEDIATE" selected>Intermediate</option>
+              <option value="ADVANCED">Advanced</option>
+            </select>
+            <input type="number" id="unifiedSkillYears" min="0" max="40" step="0.5" value="1" title="Years" />
+            <button id="addAsCurrentBtn" class="btn btn-secondary btn-sm" type="button">+ Current Skill</button>
+            <button id="addAsTargetBtn" class="btn btn-primary btn-sm" type="button">+ Target Stack</button>
+          </div>
+
+          <div class="picker-columns">
+            <div class="picker-col">
+              <h4>Your Current Skills</h4>
+              <div id="currentSkillsList" class="chip-list"></div>
+            </div>
+            <div class="picker-col">
+              <h4>Target Stacks to Learn</h4>
+              <div id="targetSkillsList" class="chip-list"></div>
+            </div>
+          </div>
         </div>
-        <div class="progress-bar-track">
-          <div class="progress-bar-fill" id="progressBarFill" style="width: 0%"></div>
-        </div>
-        <p class="impact-note" id="changeImpactNote">Generate a learning path to begin tracking progress.</p>
       </div>
 
-      <div class="replan-bar">
-        <input type="text" id="replanGoalInput" placeholder="Pivot goal title (optional)" />
-        <button id="replanBtn" class="btn btn-secondary" type="button">Replan / Update Goal</button>
-        <button id="rebuildPathBtn" class="btn btn-ghost" type="button">Rebuild Path</button>
+      <div class="modal-footer">
+        <button id="saveProfileBtn" class="btn btn-primary" type="button">Generate Quest Map →</button>
       </div>
+    </div>
+  </div>
 
-      <div id="stepsList" class="steps-list"></div>
-
-      <div id="tutorPanel" class="tutor-panel hidden"></div>
-
-      <details class="changelog-details">
-        <summary>Path Change Log</summary>
-        <ul id="changeLogList"></ul>
-      </details>
-    </section>
-
-    <!-- 5. Agent Feature -->
-    <section class="card card-wide" id="agentSection">
-      <div class="card-header">
-        <h2>5. AI Learning Coach (DeepSeek + Fallback)</h2>
-        <span class="badge badge-accent">Capability 5</span>
+  <!-- Replan Modal -->
+  <div id="replanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2>Replan / Pivot Goal</h2>
+        <button id="closeReplanModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
       </div>
-
-      <div class="inline-controls">
-        <input type="text" id="agentQuestionInput" placeholder="Optional focus question (e.g. How should I practice PostgreSQL alongside Node.js?)" />
-        <button id="askAgentBtn" class="btn btn-primary" type="button">Ask AI Coach</button>
+      <div class="modal-body">
+        <label>New Goal Title (optional)
+          <input type="text" id="replanGoalInput" placeholder="e.g. Cloud Platform Specialist" />
+        </label>
+        <p class="muted">Completed quests and checked sub-topics will be preserved automatically.</p>
+        <details class="changelog-details">
+          <summary>Recent Path Change Log</summary>
+          <ul id="changeLogList"></ul>
+        </details>
       </div>
-
-      <div id="agentOutput" class="agent-output">
-        <p class="muted">Click <strong>Ask AI Coach</strong> to get tailored coaching, mini-projects, and resources. Automatically falls back to deterministic planning if DeepSeek is unavailable.</p>
+      <div class="modal-footer">
+        <button id="rebuildPathBtn" class="btn btn-ghost" type="button">Rebuild from Gaps</button>
+        <button id="confirmReplanBtn" class="btn btn-primary" type="button">Apply Replan</button>
       </div>
-    </section>
-  </main>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden"></div>
   <script src="/app.js"></script>

@@ -343,16 +343,22 @@ class LearningPathService(
             } ?: emptyList()
             val isFoundation = gap.parentId == null && !gap.isCustom
             val previous = previousStepByKey[gap.key]
+            val meta = skillGraph.metadataFor(gap.skillId)
             LearningStep(
                 id = gap.key.replace(":", "-"),
                 order = index + 1,
                 skillId = gap.skillId,
+                parentId = gap.parentId,
                 skillName = gap.name,
+                category = meta?.category ?: "custom",
                 prerequisiteNames = prereqs,
                 targetLevel = if (isFoundation) SkillLevel.INTERMEDIATE else SkillLevel.ADVANCED,
                 estimatedHours = if (isFoundation) 12 else 8,
+                similarityScore = gap.similarityScore,
+                similarityReason = gap.similarityReason,
                 milestoneNote = "Readiness ${(gap.similarityScore * 100).toInt()}% — ${gap.similarityReason}",
                 status = previous?.status ?: StepStatus.PENDING,
+                coreTopics = meta?.coreTopics ?: emptyList(),
                 completedSubTopics = previous?.completedSubTopics ?: emptyList(),
                 isCustom = gap.isCustom
             )
