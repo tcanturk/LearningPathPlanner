@@ -235,10 +235,12 @@ data class TopicBreakdownRequest(
 
 @Serializable
 data class SubTopicLesson(
+    val id: String = "",
     val title: String,
     val explanation: String,
     val example: String,
-    val practiceTask: String
+    val practiceTask: String,
+    val dependsOn: List<String> = emptyList()
 )
 
 @Serializable

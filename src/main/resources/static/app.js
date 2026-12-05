@@ -6,7 +6,7 @@ const state = {
   draftTargetSkillIds: [],
   currentGaps: null,
   currentPathResponse: null,
-  selectedStepId: null,
+  selectedQuestKey: null, // `${stepId}::${topicId}`
   showExcluded: false
 };
 
@@ -87,15 +87,8 @@ function renderDraftChips() {
   }).join("") || `<span class="muted">Select target stacks</span>`;
 }
 
-window.removeDraftCurrent = (idx) => {
-  state.draftCurrentSkills.splice(idx, 1);
-  renderDraftChips();
-};
-
-window.removeDraftTarget = (id) => {
-  state.draftTargetSkillIds = state.draftTargetSkillIds.filter(x => x !== id);
-  renderDraftChips();
-};
+window.removeDraftCurrent = (idx) => { state.draftCurrentSkills.splice(idx, 1); renderDraftChips(); };
+window.removeDraftTarget = (id) => { state.draftTargetSkillIds = state.draftTargetSkillIds.filter(x => x !== id); renderDraftChips(); };
 
 /* ---------- Profile & Quest Map Loading ---------- */
 async function loadProfiles(selectId = null) {
@@ -120,7 +113,7 @@ async function loadProfiles(selectId = null) {
 
 async function selectProfile(profileId) {
   state.activeProfileId = profileId;
-  state.selectedStepId = null;
+  state.selectedQuestKey = null;
   document.getElementById("detailDrawer").classList.add("hidden");
   await refreshGapsAndPath(false);
 }
@@ -134,31 +127,107 @@ async function refreshGapsAndPath(rebuild = false) {
   state.currentGaps = gaps;
   state.currentPathResponse = pathResp;
   renderHud(pathResp);
-  renderQuestMap(pathResp, gaps);
-  if (state.selectedStepId) {
-    const stillExists = pathResp.path.steps.find(s => s.id === state.selectedStepId);
-    if (stillExists) renderDetailDrawer(stillExists);
+  renderDuolingoQuestMap(pathResp, gaps);
+  if (state.selectedQuestKey) {
+    const [stepId, topicId] = state.selectedQuestKey.split("::");
+    const step = pathResp.path.steps.find(s => s.id === stepId);
+    if (step) renderQuestLessonDrawer(step, topicId);
     else document.getElementById("detailDrawer").classList.add("hidden");
   }
 }
 
-/* ---------- HUD & Quest Map Rendering ---------- */
+/* ---------- Helper: Compute Topic DAG & Quest Counts ---------- */
+function getUnitTopics(step) {
+  if (step.coreTopics && step.coreTopics.length > 0) {
+    return step.coreTopics.map((t, idx) => ({
+      ...t,
+      id: t.id || `t${idx + 1}`,
+      dependsOn: t.dependsOn || (idx === 0 ? [] : [`t${idx}`])
+    }));
+  }
+  return [{
+    id: "t1",
+    title: `${step.skillName} Fundamentals`,
+    explanation: step.milestoneNote || `Learn core concepts of ${step.skillName}.`,
+    example: `// Hands-on ${step.skillName} starter exercise`,
+    practiceTask: `Build a small working example in ${step.skillName}.`,
+    dependsOn: []
+  }];
+}
+
+function computeTopicDepths(topics) {
+  const byId = new Map(topics.map(t => [t.id, t]));
+  const depthMap = new Map();
+  function depthOf(id, seen = new Set()) {
+    if (depthMap.has(id)) return depthMap.get(id);
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const topic = byId.get(id);
+    if (!topic || !topic.dependsOn || topic.dependsOn.length === 0) {
+      depthMap.set(id, 0);
+      return 0;
+    }
+    const d = 1 + Math.max(...topic.dependsOn.map(dep => depthOf(dep, seen)));
+    depthMap.set(id, d);
+    return d;
+  }
+  topics.forEach(t => depthOf(t.id));
+  return depthMap;
+}
+
+function computeTotalQuestProgress(steps) {
+  let total = 0;
+  let done = 0;
+  let firstNextKey = null;
+  const stepDoneMap = new Map(steps.map(s => [s.skillName, s.status === "DONE" || s.status === "SKIPPED"]));
+
+  for (const step of steps) {
+    const topics = getUnitTopics(step);
+    const completedSet = new Set(step.completedSubTopics || []);
+    const prereqUnitsMet = (step.prerequisiteNames || []).every(p => stepDoneMap.get(p) === true);
+
+    for (const topic of topics) {
+      total++;
+      const isDone = step.status === "DONE" || completedSet.has(topic.title);
+      if (isDone) {
+        done++;
+      } else if (!firstNextKey) {
+        const depsDone = (topic.dependsOn || []).every(depId => {
+          const depTopic = topics.find(x => x.id === depId);
+          return depTopic && (step.status === "DONE" || completedSet.has(depTopic.title));
+        });
+        if (prereqUnitsMet && depsDone) {
+          firstNextKey = `${step.id}::${topic.id}`;
+        }
+      }
+    }
+  }
+  const percent = total === 0 ? 100 : Math.round((done * 100) / total);
+  return { total, done, percent, firstNextKey };
+}
+
+/* ---------- HUD & Duolingo Quest Map Rendering ---------- */
 function renderHud(pathResp) {
   const { path, progress } = pathResp;
+  const qProg = computeTotalQuestProgress(path.steps);
+
   document.getElementById("hudGoalTitle").textContent = `Goal: ${path.goalTitle}`;
-  document.getElementById("hudPercent").textContent = `${progress.completionPercent}%`;
+  document.getElementById("hudPercent").textContent = `${qProg.percent}%`;
   document.getElementById("hudCounts").textContent =
-    `${progress.completedSteps} / ${progress.totalSteps} Quests Done`;
-  document.getElementById("hudProgressFill").style.width = `${progress.completionPercent}%`;
+    `${qProg.done} / ${qProg.total} Quests Done`;
+  document.getElementById("hudProgressFill").style.width = `${qProg.percent}%`;
 
   const nextBtn = document.getElementById("nextQuestBtn");
-  if (progress.nextStep) {
+  if (qProg.firstNextKey) {
+    const [sid, tid] = qProg.firstNextKey.split("::");
+    const s = path.steps.find(x => x.id === sid);
+    const t = s ? getUnitTopics(s).find(x => x.id === tid) : null;
     nextBtn.disabled = false;
-    nextBtn.textContent = `Next: Q${progress.nextStep.order} ${progress.nextStep.skillName} →`;
-    nextBtn.onclick = () => selectQuestNode(progress.nextStep.id);
+    nextBtn.textContent = t ? `Next: ${t.title.slice(0, 22)}… →` : "Next Quest →";
+    nextBtn.onclick = () => selectQuestOrb(sid, tid);
   } else {
     nextBtn.disabled = true;
-    nextBtn.textContent = progress.isCompleted ? "All Quests Complete!" : "No Active Quests";
+    nextBtn.textContent = qProg.total > 0 && qProg.done === qProg.total ? "All Quests Complete!" : "No Active Quests";
   }
 
   const banner = document.getElementById("impactBanner");
@@ -169,61 +238,105 @@ function renderHud(pathResp) {
     banner.classList.add("hidden");
   }
 
-  const logList = document.getElementById("changeLogList");
-  logList.innerHTML = (path.changeLog || []).slice().reverse().map(e => `<li>${escapeHtml(e)}</li>`).join("");
+  document.getElementById("changeLogList").innerHTML =
+    (path.changeLog || []).slice().reverse().map(e => `<li>${escapeHtml(e)}</li>`).join("");
 }
 
-function renderQuestMap(pathResp, gaps) {
-  const tiersEl = document.getElementById("questTiers");
+function renderDuolingoQuestMap(pathResp, gaps) {
+  const container = document.getElementById("questTiers");
   const steps = pathResp.path.steps;
 
   if (steps.length === 0) {
-    tiersEl.innerHTML = `<p class="muted">No missing skills found for this goal. Add a custom quest or edit your target stacks.</p>`;
+    container.innerHTML = `<p class="muted">No missing skills found for this goal. Add a custom quest or edit your target stacks.</p>`;
     document.getElementById("questConnectors").innerHTML = "";
     return;
   }
 
-  // Group into hierarchical tiers by prerequisite depth
-  const tiers = new Map();
-  steps.forEach(step => {
-    const tierIdx = step.isCustom ? 99 : step.prerequisiteNames.length;
-    if (!tiers.has(tierIdx)) tiers.set(tierIdx, []);
-    tiers.get(tierIdx).push(step);
-  });
+  const qProg = computeTotalQuestProgress(steps);
+  const stepDoneMap = new Map(steps.map(s => [s.skillName, s.status === "DONE" || s.status === "SKIPPED"]));
 
-  const sortedTierKeys = [...tiers.keys()].sort((a, b) => a - b);
-  tiersEl.innerHTML = sortedTierKeys.map(tierKey => {
-    const label = tierKey === 99
-      ? "Custom Quests"
-      : (tierKey === 0 ? "Tier 1 · Foundations" : `Tier ${tierKey + 1} · Specialized Quests`);
-    const nodesHtml = tiers.get(tierKey).map(step => {
-      const band = similarityBand(step.similarityScore);
-      const totalTopics = step.coreTopics?.length || 0;
-      const doneTopics = step.completedSubTopics?.length || 0;
-      const selectedCls = step.id === state.selectedStepId ? "selected" : "";
-      return `
-        <div class="quest-node sim-${band.cls} status-${step.status} ${selectedCls}"
-             data-step-id="${step.id}"
-             data-skill-id="${step.skillId ?? ""}"
-             data-parent-id="${step.parentId ?? ""}"
-             onclick="selectQuestNode('${step.id}')">
-          <div class="node-top">
-            <span class="badge">Q${step.order} · ${escapeHtml(step.category)}</span>
-            <span class="sim-pill ${band.cls}">${Math.round(step.similarityScore * 100)}%</span>
+  container.innerHTML = steps.map((step, unitIdx) => {
+    const band = similarityBand(step.similarityScore);
+    const topics = getUnitTopics(step);
+    const completedSet = new Set(step.completedSubTopics || []);
+    const prereqUnitsMet = (step.prerequisiteNames || []).every(p => stepDoneMap.get(p) === true);
+    const depths = computeTopicDepths(topics);
+
+    const rowsMap = new Map();
+    topics.forEach(t => {
+      const d = depths.get(t.id) || 0;
+      if (!rowsMap.has(d)) rowsMap.set(d, []);
+      rowsMap.get(d).push(t);
+    });
+
+    const unitDoneCount = step.status === "DONE"
+      ? topics.length
+      : topics.filter(t => completedSet.has(t.title)).length;
+
+    const removeKey = step.skillId ? `id:${step.skillId}` : `custom:${step.skillName.toLowerCase()}`;
+
+    const rowsHtml = [...rowsMap.keys()].sort((a, b) => a - b).map(depth => {
+      const rowNodes = rowsMap.get(depth).map(topic => {
+        const key = `${step.id}::${topic.id}`;
+        const isDone = step.status === "DONE" || completedSet.has(topic.title);
+        const depsDone = (topic.dependsOn || []).every(depId => {
+          const depTopic = topics.find(x => x.id === depId);
+          return depTopic && (step.status === "DONE" || completedSet.has(depTopic.title));
+        });
+        const isUnlocked = prereqUnitsMet && depsDone;
+        const isNext = key === qProg.firstNextKey;
+        const selectedCls = key === state.selectedQuestKey ? "selected" : "";
+
+        let orbStateCls = `sim-${band.cls}`;
+        let icon = topic.id.replace("t", "");
+        if (isDone) {
+          orbStateCls = "is-done";
+          icon = "✓";
+        } else if (isNext) {
+          orbStateCls += " is-next";
+          icon = "▶";
+        } else if (!isUnlocked) {
+          orbStateCls = "is-locked";
+          icon = "🔒";
+        }
+
+        const depIdsAttr = (topic.dependsOn || []).map(d => `${step.id}::${d}`).join(",");
+
+        return `
+          <div class="quest-orb-wrap"
+               data-quest-key="${key}"
+               data-deps="${depIdsAttr}"
+               onclick="selectQuestOrb('${step.id}', '${topic.id}')">
+            <div class="quest-orb ${orbStateCls} ${selectedCls}" title="${escapeHtml(topic.title)}">
+              ${icon}
+            </div>
+            <div class="quest-orb-label">${escapeHtml(topic.title)}</div>
           </div>
-          <div class="node-title">${escapeHtml(step.skillName)}</div>
-          <div class="node-meta">
-            <span>${step.status.replace("_", " ")}</span>
-            <span>${totalTopics > 0 ? `${doneTopics}/${totalTopics} topics` : `~${step.estimatedHours}h`}</span>
+        `;
+      }).join("");
+      return `<div class="dag-row">${rowNodes}</div>`;
+    }).join("");
+
+    return `
+      <section class="unit-section" data-step-id="${step.id}">
+        <div class="unit-banner sim-${band.cls} status-${step.status}">
+          <div>
+            <div class="unit-title-row">
+              <span class="badge">UNIT ${unitIdx + 1} · ${escapeHtml(step.category)}</span>
+              <h2>${escapeHtml(step.skillName)}</h2>
+              <span class="sim-pill ${band.cls}">${Math.round(step.similarityScore * 100)}% match</span>
+              <span class="muted">${unitDoneCount}/${topics.length} quests</span>
+            </div>
+            <p class="muted">${step.prerequisiteNames?.length ? `Requires: ${step.prerequisiteNames.join(" → ")}` : "Foundation Unit"} · ${escapeHtml(step.similarityReason)}</p>
+          </div>
+          <div class="unit-actions">
+            <button class="btn btn-primary btn-sm" onclick="setStepStatus('${step.id}', 'DONE')">Complete Unit</button>
+            <button class="btn btn-ghost btn-sm" onclick="setStepStatus('${step.id}', 'SKIPPED')">Skip</button>
+            <button class="btn btn-ghost btn-sm" onclick="excludeGap('${removeKey}')">Remove</button>
           </div>
         </div>
-      `;
-    }).join("");
-    return `
-      <div class="tier-row">
-        <div class="tier-label">${label}</div>
-        <div class="tier-nodes">${nodesHtml}</div>
-      </div>
+        <div class="unit-dag">${rowsHtml}</div>
+      </section>
     `;
   }).join("");
 
@@ -242,107 +355,124 @@ function renderQuestMap(pathResp, gaps) {
     exBar.classList.add("hidden");
   }
 
-  requestAnimationFrame(drawConnectors);
+  requestAnimationFrame(drawQuestConnectors);
 }
 
-function drawConnectors() {
+function drawQuestConnectors() {
   const svg = document.getElementById("questConnectors");
   const canvas = document.getElementById("questCanvas");
   if (!svg || !canvas) return;
   const rect = canvas.getBoundingClientRect();
   svg.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
 
-  const nodesBySkillId = new Map();
-  canvas.querySelectorAll(".quest-node").forEach(el => {
-    const sid = el.getAttribute("data-skill-id");
-    if (sid) nodesBySkillId.set(sid, el);
+  const orbsByKey = new Map();
+  canvas.querySelectorAll(".quest-orb-wrap").forEach(wrap => {
+    const key = wrap.getAttribute("data-quest-key");
+    const orb = wrap.querySelector(".quest-orb");
+    if (key && orb) orbsByKey.set(key, orb);
   });
 
   const paths = [];
-  canvas.querySelectorAll(".quest-node").forEach(childEl => {
-    const pid = childEl.getAttribute("data-parent-id");
-    if (!pid || !nodesBySkillId.has(pid)) return;
-    const parentEl = nodesBySkillId.get(pid);
-    const pRect = parentEl.getBoundingClientRect();
-    const cRect = childEl.getBoundingClientRect();
+  canvas.querySelectorAll(".quest-orb-wrap").forEach(wrap => {
+    const childKey = wrap.getAttribute("data-quest-key");
+    const depsAttr = wrap.getAttribute("data-deps") || "";
+    const childOrb = orbsByKey.get(childKey);
+    if (!childOrb || !depsAttr) return;
 
-    const x1 = pRect.left - rect.left + pRect.width / 2;
-    const y1 = pRect.bottom - rect.top;
-    const x2 = cRect.left - rect.left + cRect.width / 2;
-    const y2 = cRect.top - rect.top;
-    const midY = (y1 + y2) / 2;
+    depsAttr.split(",").filter(Boolean).forEach(parentKey => {
+      const parentOrb = orbsByKey.get(parentKey);
+      if (!parentOrb) return;
+      const pRect = parentOrb.getBoundingClientRect();
+      const cRect = childOrb.getBoundingClientRect();
 
-    paths.push(`<path d="M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}"
-      fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="4 3" />`);
+      const x1 = pRect.left - rect.left + pRect.width / 2;
+      const y1 = pRect.bottom - rect.top;
+      const x2 = cRect.left - rect.left + cRect.width / 2;
+      const y2 = cRect.top - rect.top;
+      const midY = (y1 + y2) / 2;
+
+      const isDone = parentOrb.classList.contains("is-done");
+      const stroke = isDone ? "var(--status-done)" : "var(--border)";
+      const dash = isDone ? "" : `stroke-dasharray="5 4"`;
+
+      paths.push(`<path d="M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}"
+        fill="none" stroke="${stroke}" stroke-width="3" ${dash} />`);
+    });
   });
+
   svg.innerHTML = paths.join("");
 }
 
-/* ---------- Quest Detail Drawer ---------- */
-window.selectQuestNode = (stepId) => {
-  state.selectedStepId = stepId;
+/* ---------- Quest Detail Drawer (Focused Single Quest) ---------- */
+window.selectQuestOrb = (stepId, topicId) => {
+  state.selectedQuestKey = `${stepId}::${topicId}`;
   const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
   if (!step) return;
-  renderQuestMap(state.currentPathResponse, state.currentGaps);
-  renderDetailDrawer(step);
+  renderDuolingoQuestMap(state.currentPathResponse, state.currentGaps);
+  renderQuestLessonDrawer(step, topicId);
 };
 
-function renderDetailDrawer(step) {
+function renderQuestLessonDrawer(step, topicId) {
   const drawer = document.getElementById("detailDrawer");
   drawer.classList.remove("hidden");
 
-  document.getElementById("drawerOrderBadge").textContent = `Quest ${step.order}`;
+  const topics = getUnitTopics(step);
+  const topic = topics.find(t => t.id === topicId) || topics[0];
+  const completedSet = new Set(step.completedSubTopics || []);
+  const isDone = step.status === "DONE" || completedSet.has(topic.title);
+
+  document.getElementById("drawerOrderBadge").textContent = `${step.skillName} · ${topic.id.toUpperCase()}`;
   document.getElementById("drawerCategoryBadge").textContent = step.category;
-  document.getElementById("drawerTitle").textContent = step.skillName;
+  document.getElementById("drawerTitle").textContent = topic.title;
 
   const band = similarityBand(step.similarityScore);
   document.getElementById("drawerSimilarityBox").innerHTML = `
     <div class="section-head">
-      <strong>Similarity: ${step.similarityScore.toFixed(2)} (${band.label})</strong>
-      <span class="muted">~${step.estimatedHours}h · ${step.targetLevel}</span>
+      <strong>Unit Similarity: ${step.similarityScore.toFixed(2)} (${band.label})</strong>
+      <span class="muted">~${step.estimatedHours}h unit</span>
     </div>
-    <p class="muted">${escapeHtml(step.similarityReason || step.milestoneNote)}</p>
+    <p class="muted">${escapeHtml(step.similarityReason)}</p>
   `;
 
-  const prereqsEl = document.getElementById("drawerPrereqs");
-  prereqsEl.innerHTML = step.prerequisiteNames?.length
-    ? `<span class="muted">Prerequisites: ${step.prerequisiteNames.map(p => `<span class="badge badge-muted">${escapeHtml(p)}</span>`).join(" → ")}</span>`
-    : `<span class="muted">Foundation quest (no prerequisites)</span>`;
+  const depTitles = (topic.dependsOn || [])
+    .map(d => topics.find(x => x.id === d)?.title)
+    .filter(Boolean);
+  document.getElementById("drawerPrereqs").innerHTML = depTitles.length
+    ? `<span class="muted">Unlocks after: ${depTitles.map(t => `<span class="badge badge-muted">${escapeHtml(t)}</span>`).join(" + ")}</span>`
+    : `<span class="muted">Entry Quest for ${escapeHtml(step.skillName)}</span>`;
 
-  const removeKey = step.skillId ? `id:${step.skillId}` : `custom:${step.skillName.toLowerCase()}`;
-  document.getElementById("drawerActions").innerHTML = `
-    <button class="btn btn-secondary btn-sm" onclick="setStepStatus('${step.id}', 'IN_PROGRESS')">Start Quest</button>
-    <button class="btn btn-primary btn-sm" onclick="setStepStatus('${step.id}', 'DONE')">Complete</button>
-    <button class="btn btn-ghost btn-sm" onclick="setStepStatus('${step.id}', 'SKIPPED')">Skip</button>
-    <button class="btn btn-ghost btn-sm" onclick="setStepStatus('${step.id}', 'PENDING')">Reset</button>
-    <button class="btn btn-ghost btn-sm" onclick="excludeGap('${removeKey}')">Remove</button>
+  document.getElementById("drawerActions").innerHTML = isDone
+    ? `<button class="btn btn-ghost btn-sm" onclick="toggleQuestDone('${step.id}', '${topic.id}', false)">Mark Incomplete</button>`
+    : `<button class="btn btn-primary" onclick="toggleQuestDone('${step.id}', '${topic.id}', true)">Complete Quest ✓</button>`;
+
+  document.getElementById("drawerTopicCount").textContent = isDone ? "Completed ✓" : "Ready";
+  document.getElementById("drawerSubTopics").innerHTML = `
+    <div class="lesson-box">
+      <p>${escapeHtml(topic.explanation)}</p>
+      <pre><code>${escapeHtml(topic.example)}</code></pre>
+      <p class="muted"><strong>Practice Quest:</strong> ${escapeHtml(topic.practiceTask)}</p>
+    </div>
   `;
-
-  const topics = step.coreTopics || [];
-  const doneSet = new Set(step.completedSubTopics || []);
-  document.getElementById("drawerTopicCount").textContent = `${doneSet.size}/${topics.length} done`;
-
-  const topicsEl = document.getElementById("drawerSubTopics");
-  topicsEl.innerHTML = topics.length
-    ? topics.map((t, idx) => `
-      <div class="subtopic-card">
-        <label>
-          <input type="checkbox" ${doneSet.has(t.title) ? "checked" : ""}
-            onchange="toggleSubTopic('${step.id}', ${idx}, this.checked)" />
-          ${idx + 1}. ${escapeHtml(t.title)}
-        </label>
-        <p>${escapeHtml(t.explanation)}</p>
-        <pre><code>${escapeHtml(t.example)}</code></pre>
-        <p class="muted"><strong>Practice:</strong> ${escapeHtml(t.practiceTask)}</p>
-      </div>
-    `).join("")
-    : `<p class="muted">No static sub-topics defined for this custom skill.</p>`;
 
   const aiOut = document.getElementById("drawerAiOutput");
   aiOut.classList.add("hidden");
   aiOut.innerHTML = "";
-  document.getElementById("drawerAiTutorBtn").onclick = () => runAiTutor(step.id);
+  document.getElementById("drawerAiTutorBtn").onclick = () => runAiTutor(step.id, topic.title);
 }
+
+window.toggleQuestDone = async (stepId, topicId, markDone) => {
+  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+  if (!step) return;
+  const topics = getUnitTopics(step);
+  const topic = topics.find(t => t.id === topicId);
+  if (!topic) return;
+
+  const set = new Set(step.completedSubTopics || []);
+  if (markDone) set.add(topic.title); else set.delete(topic.title);
+  const allDone = topics.length > 0 && set.size === topics.length;
+  const nextStatus = allDone ? "DONE" : (set.size > 0 ? "IN_PROGRESS" : "PENDING");
+  await window.setStepStatus(stepId, nextStatus, Array.from(set));
+};
 
 window.setStepStatus = async (stepId, status, completedSubTopics = null) => {
   if (!state.activeProfileId) return;
@@ -354,22 +484,13 @@ window.setStepStatus = async (stepId, status, completedSubTopics = null) => {
   });
   state.currentPathResponse = updated;
   renderHud(updated);
-  renderQuestMap(updated, state.currentGaps);
-  const step = updated.path.steps.find(s => s.id === stepId);
-  if (step) renderDetailDrawer(step);
-  showToast(`Quest updated: ${status}`);
-};
-
-window.toggleSubTopic = async (stepId, topicIdx, checked) => {
-  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
-  if (!step) return;
-  const title = step.coreTopics[topicIdx]?.title;
-  if (!title) return;
-  const set = new Set(step.completedSubTopics || []);
-  if (checked) set.add(title); else set.delete(title);
-  const allDone = step.coreTopics.length > 0 && set.size === step.coreTopics.length;
-  const nextStatus = allDone ? "DONE" : (set.size > 0 && step.status === "PENDING" ? "IN_PROGRESS" : step.status);
-  await window.setStepStatus(stepId, nextStatus, Array.from(set));
+  renderDuolingoQuestMap(updated, state.currentGaps);
+  if (state.selectedQuestKey) {
+    const [sid, tid] = state.selectedQuestKey.split("::");
+    const s = updated.path.steps.find(x => x.id === sid);
+    if (s) renderQuestLessonDrawer(s, tid);
+  }
+  showToast(`Progress saved (${status})`);
 };
 
 window.excludeGap = async (key) => {
@@ -378,10 +499,10 @@ window.excludeGap = async (key) => {
     method: "POST",
     body: JSON.stringify({ removeSkillKeys: [key] })
   });
-  state.selectedStepId = null;
+  state.selectedQuestKey = null;
   document.getElementById("detailDrawer").classList.add("hidden");
   await refreshGapsAndPath(true);
-  showToast("Quest removed from map");
+  showToast("Unit removed from map");
 };
 
 window.restoreGap = async (key) => {
@@ -391,17 +512,17 @@ window.restoreGap = async (key) => {
     body: JSON.stringify({ restoreSkillKeys: [key] })
   });
   await refreshGapsAndPath(true);
-  showToast("Quest restored to map");
+  showToast("Unit restored to map");
 };
 
-async function runAiTutor(stepId) {
+async function runAiTutor(stepId, focusTopic) {
   const out = document.getElementById("drawerAiOutput");
   out.classList.remove("hidden");
   out.innerHTML = `<p class="muted">Consulting AI Tutor...</p>`;
   try {
     const resp = await api(`/api/agent/tutor/${state.activeProfileId}/${stepId}`, {
       method: "POST",
-      body: JSON.stringify({})
+      body: JSON.stringify({ focusTopic })
     });
     out.innerHTML = `
       <strong>${escapeHtml(resp.source)} (${escapeHtml(resp.model)})</strong>
@@ -441,7 +562,7 @@ function openProfileModal(isNew) {
 }
 
 function bindEvents() {
-  window.addEventListener("resize", drawConnectors);
+  window.addEventListener("resize", drawQuestConnectors);
   document.getElementById("skillSearchInput").addEventListener("input", filterUnifiedPicker);
   document.getElementById("skillCategoryFilter").addEventListener("change", filterUnifiedPicker);
 
@@ -456,9 +577,9 @@ function bindEvents() {
   });
 
   document.getElementById("closeDrawerBtn").addEventListener("click", () => {
-    state.selectedStepId = null;
+    state.selectedQuestKey = null;
     document.getElementById("detailDrawer").classList.add("hidden");
-    renderQuestMap(state.currentPathResponse, state.currentGaps);
+    renderDuolingoQuestMap(state.currentPathResponse, state.currentGaps);
   });
 
   document.getElementById("addAsCurrentBtn").addEventListener("click", () => {
@@ -487,18 +608,17 @@ function bindEvents() {
     const sql = pick("SQL");
     const csharp = pick("C#");
     const pg = pick("PostgreSQL");
-    const next = pick("Next.js");
     const docker = pick("Docker");
 
     document.getElementById("learnerName").value = "Deniz";
     document.getElementById("goalType").value = "ROLE";
-    document.getElementById("goalTitle").value = "Full-Stack Cloud & Multi-Stack Engineer";
+    document.getElementById("goalTitle").value = "Multi-Stack Backend & Cloud Engineer";
     document.getElementById("experienceSummary").value = "3 years building backend services with Java and SQL.";
     state.draftCurrentSkills = [
       ...(java ? [{ skillId: java.id, name: java.name, level: "ADVANCED", yearsExperience: 3 }] : []),
       ...(sql ? [{ skillId: sql.id, name: sql.name, level: "INTERMEDIATE", yearsExperience: 2 }] : [])
     ];
-    state.draftTargetSkillIds = [csharp, pg, next, docker].filter(Boolean).map(s => s.id);
+    state.draftTargetSkillIds = [csharp, pg, docker].filter(Boolean).map(s => s.id);
     renderDraftChips();
     showToast("Sample profile loaded");
   });
@@ -540,7 +660,7 @@ function bindEvents() {
 
   document.getElementById("toggleExcludedBtn").addEventListener("click", () => {
     state.showExcluded = !state.showExcluded;
-    renderQuestMap(state.currentPathResponse, state.currentGaps);
+    renderDuolingoQuestMap(state.currentPathResponse, state.currentGaps);
   });
 
   document.getElementById("openReplanBtn").addEventListener("click", () => {

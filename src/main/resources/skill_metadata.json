@@ -15,13 +15,19 @@
         "title": "Relational Modeling, Joins & Aggregations",
         "explanation": "Design normalized tables with foreign keys and query across them with INNER/LEFT JOIN and GROUP BY.",
         "example": "SELECT u.name, COUNT(s.id) FROM users u LEFT JOIN skills s ON s.user_id = u.id GROUP BY u.id;",
-        "practiceTask": "Write a query ranking users by completed skills using JOIN and GROUP BY."
+        "practiceTask": "Write a query ranking users by completed skills using JOIN and GROUP BY.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Indexes, Transactions & ACID",
         "explanation": "Use B-Tree indexes for selective lookups and transactions to keep multi-step writes atomic.",
         "example": "BEGIN; UPDATE accounts SET balance = balance - 50 WHERE id = 1; COMMIT;",
-        "practiceTask": "Inspect a slow query with EXPLAIN and add a composite index."
+        "practiceTask": "Inspect a slow query with EXPLAIN and add a composite index.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -42,19 +48,29 @@
         "title": "Closures, Scope & Prototypes",
         "explanation": "Understand lexical scoping, this-binding, closures, and prototype chains.",
         "example": "const makeCounter = () => { let n = 0; return () => ++n; };",
-        "practiceTask": "Implement a memoize wrapper using closures and a Map."
+        "practiceTask": "Implement a memoize wrapper using closures and a Map.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Event Loop, Promises & Async/Await",
         "explanation": "Master microtasks vs macrotasks, Promise.all, and error handling in async flows.",
         "example": "const [user, posts] = await Promise.all([getUser(), getPosts()]);",
-        "practiceTask": "Build a fetch wrapper with AbortController timeout and JSON fallback."
+        "practiceTask": "Build a fetch wrapper with AbortController timeout and JSON fallback.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       },
       {
         "title": "ES Modules & DOM / API Integration",
         "explanation": "Structure modular code with ESM imports/exports and clean state updates.",
         "example": "export async function loadSkills() { return (await fetch('/api/skills')).json(); }",
-        "practiceTask": "Build a filterable list component with debounced input handling."
+        "practiceTask": "Build a filterable list component with debounced input handling.",
+        "id": "t3",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -75,19 +91,29 @@
         "title": "Data Structures, Typing & Comprehensions",
         "explanation": "Use lists, dicts, sets, dataclasses, and type hints to write expressive, readable Python.",
         "example": "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass Skill: id: int; name: str",
-        "practiceTask": "Transform a list of raw dicts into typed dataclasses with validation."
+        "practiceTask": "Transform a list of raw dicts into typed dataclasses with validation.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Functions, Decorators & Context Managers",
         "explanation": "Leverage first-class functions, closures, decorators, and with-statements for resource safety.",
         "example": "@contextmanager\ndef timer(): ...",
-        "practiceTask": "Write a retry decorator with exponential backoff."
+        "practiceTask": "Write a retry decorator with exponential backoff.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       },
       {
         "title": "Asyncio & Concurrency",
         "explanation": "Understand the GIL, asyncio event loops for I/O-bound tasks, and multiprocessing for CPU-bound work.",
         "example": "results = await asyncio.gather(fetch_a(), fetch_b())",
-        "practiceTask": "Fetch 5 URLs concurrently using asyncio and compare runtime vs sequential."
+        "practiceTask": "Fetch 5 URLs concurrently using asyncio and compare runtime vs sequential.",
+        "id": "t3",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -108,13 +134,19 @@
         "title": "PostgreSQL Types, JSONB & Constraints",
         "explanation": "Combine strict relational columns with indexed JSONB for semi-structured payloads.",
         "example": "CREATE INDEX idx_profile_meta ON profiles USING GIN (metadata);",
-        "practiceTask": "Create a table with a JSONB column and query a nested key with GIN indexing."
+        "practiceTask": "Create a table with a JSONB column and query a nested key with GIN indexing.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "EXPLAIN ANALYZE, CTEs & Window Functions",
         "explanation": "Read execution plans (Seq Scan vs Index Scan) and write clean analytics with OVER().",
         "example": "SELECT name, ROW_NUMBER() OVER (ORDER BY score DESC) FROM gaps;",
-        "practiceTask": "Optimize a sequential scan query into an index scan and verify with EXPLAIN ANALYZE."
+        "practiceTask": "Optimize a sequential scan query into an index scan and verify with EXPLAIN ANALYZE.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -134,13 +166,19 @@
         "title": "Type Inference, Unions & Narrowing",
         "explanation": "Use discriminated unions, type guards, and strict null checks to eliminate runtime type bugs.",
         "example": "type Result<T> = { ok: true; data: T } | { ok: false; error: string };",
-        "practiceTask": "Model an API response with a discriminated union and exhaustive switch."
+        "practiceTask": "Model an API response with a discriminated union and exhaustive switch.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Generics & Utility Types",
         "explanation": "Write reusable typed helpers using generics, Partial, Pick, Omit, and Record.",
         "example": "function pick<T, K extends keyof T>(obj: T, keys: K[]): Pick<T, K>",
-        "practiceTask": "Create a type-safe HTTP client helper using generic request/response types."
+        "practiceTask": "Create a type-safe HTTP client helper using generic request/response types.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -160,13 +198,19 @@
         "title": "Non-Blocking I/O & Streams",
         "explanation": "Understand libuv, Buffers, Readable/Writable streams, and backpressure.",
         "example": "pipeline(fs.createReadStream('in.txt'), gzip, fs.createWriteStream('out.gz'));",
-        "practiceTask": "Stream-process a large CSV file line by line without loading it into memory."
+        "practiceTask": "Stream-process a large CSV file line by line without loading it into memory.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "HTTP APIs, Middleware & Error Handling",
         "explanation": "Design layered REST endpoints with validation, structured errors, and graceful shutdown.",
         "example": "app.use((err, req, res, next) => res.status(500).json({ error: err.message }));",
-        "practiceTask": "Build a 3-endpoint REST service with centralized error middleware."
+        "practiceTask": "Build a 3-endpoint REST service with centralized error middleware.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -186,13 +230,19 @@
         "title": "IAM Least Privilege & VPC Networking",
         "explanation": "Control access with IAM roles/policies and isolate workloads across public/private subnets.",
         "example": "// Attach an IAM Role to compute instead of embedding static access keys",
-        "practiceTask": "Draft a least-privilege IAM policy allowing read-only access to one S3 bucket."
+        "practiceTask": "Draft a least-privilege IAM policy allowing read-only access to one S3 bucket.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Compute, Storage & Managed Databases",
         "explanation": "Choose between ECS/EKS, Lambda, S3, and RDS based on traffic and latency needs.",
         "example": "// S3 for object artifacts, RDS PostgreSQL for relational state",
-        "practiceTask": "Sketch a 3-tier AWS architecture for a REST API with health checks."
+        "practiceTask": "Sketch a 3-tier AWS architecture for a REST API with health checks.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -212,13 +262,19 @@
         "title": "InnoDB Storage, Primary Keys & Indexes",
         "explanation": "Understand clustered primary indexes in InnoDB and secondary index lookups.",
         "example": "CREATE INDEX idx_user_status ON learning_steps (profile_id, status);",
-        "practiceTask": "Design a covering index for a frequent status filter query."
+        "practiceTask": "Design a covering index for a frequent status filter query.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Transactions & Isolation Levels",
         "explanation": "Prevent race conditions using InnoDB row locks and REPEATABLE READ / READ COMMITTED.",
         "example": "START TRANSACTION; SELECT * FROM steps WHERE id = 1 FOR UPDATE; COMMIT;",
-        "practiceTask": "Simulate concurrent updates and verify locking behavior."
+        "practiceTask": "Simulate concurrent updates and verify locking behavior.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -239,13 +295,19 @@
         "title": "CI/CD Pipelines & Automated Gates",
         "explanation": "Automate build, test, lint, and artifact publishing on every pull request.",
         "example": "steps: [checkout, setup-java-11, ./gradlew test, build-image]",
-        "practiceTask": "Write a CI workflow that fails fast on test or lint errors."
+        "practiceTask": "Write a CI workflow that fails fast on test or lint errors.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Observability: Logs, Metrics & Alerts",
         "explanation": "Track latency, error rate, and saturation with structured logs and health endpoints.",
         "example": "GET /api/health -> 200 OK { status: 'ok' }",
-        "practiceTask": "Define 3 SLO alerts for an HTTP API."
+        "practiceTask": "Define 3 SLO alerts for an HTTP API.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -265,13 +327,19 @@
         "title": "Images, Layers & Multi-Stage Dockerfiles",
         "explanation": "Optimize image size and build cache by ordering Dockerfile layers and using multi-stage builds.",
         "example": "FROM gradle:8-jdk11 AS build\n...\nFROM eclipse-temurin:11-jre\nCOPY --from=build /app/build/libs/*.jar app.jar",
-        "practiceTask": "Write a multi-stage Dockerfile for a backend service under 250MB."
+        "practiceTask": "Write a multi-stage Dockerfile for a backend service under 250MB.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Containers, Volumes & Docker Compose",
         "explanation": "Connect app and database containers over a bridge network with persistent volumes.",
         "example": "services:\n  api: { build: ., ports: ['8080:8080'] }",
-        "practiceTask": "Run an API + PostgreSQL stack locally with docker compose."
+        "practiceTask": "Run an API + PostgreSQL stack locally with docker compose.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -289,7 +357,9 @@
         "title": "Branching, Merging & Clean Commit History",
         "explanation": "Use feature branches, atomic commits, and clear commit messages to keep history traceable.",
         "example": "git switch -c feat/gap-scoring && git commit -m 'Add 0-1 similarity scoring'",
-        "practiceTask": "Resolve a merge conflict cleanly and verify tests pass afterwards."
+        "practiceTask": "Resolve a merge conflict cleanly and verify tests pass afterwards.",
+        "id": "t1",
+        "dependsOn": []
       }
     ]
   },
@@ -309,13 +379,19 @@
         "title": "Components, Props & Composition",
         "explanation": "Build pure, reusable UI components with explicit props and children composition.",
         "example": "function SkillBadge({ name, score }: Props) { return <span>{name} ({score})</span>; }",
-        "practiceTask": "Split a monolithic form into controlled child components."
+        "practiceTask": "Split a monolithic form into controlled child components.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Hooks, Effects & State Management",
         "explanation": "Manage local and derived state with useState, useEffect cleanup, and custom hooks.",
         "example": "useEffect(() => { const ctrl = new AbortController(); ... return () => ctrl.abort(); }, [id]);",
-        "practiceTask": "Write a custom useFetch hook with loading, error, and abort support."
+        "practiceTask": "Write a custom useFetch hook with loading, error, and abort support.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -334,13 +410,19 @@
         "title": "Data Modeling: Embedding vs Referencing",
         "explanation": "Model documents around read/write access patterns rather than strict 3NF joins.",
         "example": "{ \"userId\": \"u1\", \"skills\": [\"Python\", \"SQL\"] }",
-        "practiceTask": "Design a document schema for a user profile and justify embedded vs referenced fields."
+        "practiceTask": "Design a document schema for a user profile and justify embedded vs referenced fields.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Consistency, Partitioning & CAP Trade-offs",
         "explanation": "Understand eventual consistency, sharding keys, and index cardinality.",
         "example": "// Choose a high-cardinality shard key to avoid hot partitions",
-        "practiceTask": "Compare two candidate partition keys for write distribution."
+        "practiceTask": "Compare two candidate partition keys for write distribution.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -360,7 +442,9 @@
         "title": "CRUD, Compound Indexes & Aggregation Pipeline",
         "explanation": "Build multi-stage $match, $group, and $project pipelines backed by compound indexes.",
         "example": "db.profiles.aggregate([{ $match: { active: true } }, { $unwind: '$skills' }]);",
-        "practiceTask": "Write an aggregation pipeline that counts the most common skills across profiles."
+        "practiceTask": "Write an aggregation pipeline that counts the most common skills across profiles.",
+        "id": "t1",
+        "dependsOn": []
       }
     ]
   },
@@ -382,25 +466,40 @@
         "title": "JVM Types, Primitives & Generics",
         "explanation": "Master primitives vs boxed types, immutability, records, and generic type bounds.",
         "example": "public record SkillDto(int id, String name) {}",
-        "practiceTask": "Create a generic repository interface with bounded type parameters."
+        "practiceTask": "Create a generic repository interface with bounded type parameters.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "OOP, Interfaces & Polymorphism",
         "explanation": "Apply composition over inheritance, sealed interfaces, and clean SOLID boundaries.",
         "example": "public sealed interface PaymentMethod permits Card, BankTransfer {}",
-        "practiceTask": "Implement a polymorphic pricing strategy with two concrete implementations."
+        "practiceTask": "Implement a polymorphic pricing strategy with two concrete implementations.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       },
       {
         "title": "Concurrency, Executors & CompletableFuture",
         "explanation": "Execute parallel workloads safely using thread pools, immutable state, and CompletableFuture.",
         "example": "CompletableFuture.allOf(taskA, taskB).join();",
-        "practiceTask": "Compose two async service calls and handle timeout fallbacks cleanly."
+        "practiceTask": "Compose two async service calls and handle timeout fallbacks cleanly.",
+        "id": "t3",
+        "dependsOn": [
+          "t1"
+        ]
       },
       {
         "title": "JVM Memory Model & Garbage Collection",
         "explanation": "Understand heap generations, escape analysis, try-with-resources, and memory leak patterns.",
         "example": "try (var reader = Files.newBufferedReader(path)) { ... }",
-        "practiceTask": "Fix a resource leak and benchmark allocation rates on a collection pipeline."
+        "practiceTask": "Fix a resource leak and benchmark allocation rates on a collection pipeline.",
+        "id": "t4",
+        "dependsOn": [
+          "t2",
+          "t3"
+        ]
       }
     ]
   },
@@ -421,13 +520,19 @@
         "title": "PHP Types, Arrays & Composer",
         "explanation": "Master PHP 8 types, associative arrays, namespaces, and Composer autoloading.",
         "example": "$skills = array_map(fn($s) => $s['name'], $items);",
-        "practiceTask": "Build a Composer-managed CLI script with strict_types=1."
+        "practiceTask": "Build a Composer-managed CLI script with strict_types=1.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "OOP, Interfaces & Traits",
         "explanation": "Structure reusable PHP services using interfaces, traits, and dependency injection.",
         "example": "interface Mailer { public function send(string $to): void; }",
-        "practiceTask": "Implement two Mailer adapters behind one interface."
+        "practiceTask": "Implement two Mailer adapters behind one interface.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -448,13 +553,19 @@
         "title": "App Router, Server vs Client Components",
         "explanation": "Know when to render on the server for data fetching vs client for interactivity.",
         "example": "// Server Component fetches directly; 'use client' handles clicks/state",
-        "practiceTask": "Build a page where a Server Component passes initial data to an interactive Client list."
+        "practiceTask": "Build a page where a Server Component passes initial data to an interactive Client list.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Route Handlers, Caching & Revalidation",
         "explanation": "Implement API route handlers and control static vs dynamic caching.",
         "example": "export async function GET() { return Response.json({ ok: true }); }",
-        "practiceTask": "Create a Route Handler with input validation and cache revalidation."
+        "practiceTask": "Create a Route Handler with input validation and cache revalidation.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -474,13 +585,19 @@
         "title": "Box Model, Flexbox & CSS Grid",
         "explanation": "Build responsive 1D and 2D layouts without brittle positioning hacks.",
         "example": ".grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }",
-        "practiceTask": "Create a responsive card dashboard using CSS Grid and Flexbox."
+        "practiceTask": "Create a responsive card dashboard using CSS Grid and Flexbox.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Custom Properties & Responsive Media Queries",
         "explanation": "Centralize theme tokens with CSS variables and adapt across breakpoints.",
         "example": ":root { --primary: #38bdf8; }",
-        "practiceTask": "Add a dark/light theme token switch using CSS custom properties."
+        "practiceTask": "Add a dark/light theme token switch using CSS custom properties.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -500,13 +617,19 @@
         "title": "Resource Groups, RBAC & Entra ID",
         "explanation": "Organize resources cleanly and enforce least-privilege RBAC roles.",
         "example": "// Scope Reader/Contributor roles at Resource Group level",
-        "practiceTask": "Design a dev/prod Resource Group layout with RBAC."
+        "practiceTask": "Design a dev/prod Resource Group layout with RBAC.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "App Service, AKS & Azure SQL",
         "explanation": "Deploy web APIs and managed databases with Managed Identities.",
         "example": "// Use Managed Identity instead of connection string secrets",
-        "practiceTask": "Configure an App Service connected to Azure Key Vault."
+        "practiceTask": "Configure an App Service connected to Azure Key Vault.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -526,13 +649,19 @@
         "title": ".NET Runtime, SDK & Solution Structure",
         "explanation": "Organize solutions, NuGet packages, and target frameworks cleanly.",
         "example": "dotnet new webapi -n LearningPathApi",
-        "practiceTask": "Set up a multi-project .NET solution with Domain and Api projects."
+        "practiceTask": "Set up a multi-project .NET solution with Domain and Api projects.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Dependency Injection & Configuration",
         "explanation": "Use IServiceCollection, IOptions<T>, and environment configuration.",
         "example": "builder.Services.AddSingleton<SkillGraphService>();",
-        "practiceTask": "Bind strongly typed configuration options from environment variables."
+        "practiceTask": "Bind strongly typed configuration options from environment variables.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -553,13 +682,19 @@
         "title": "Data Structures & TTL Caching",
         "explanation": "Use Strings, Hashes, Lists, Sets, and Sorted Sets with expiration policies.",
         "example": "SET profile:123 '{...}' EX 300",
-        "practiceTask": "Implement a cache-aside lookup with TTL invalidation."
+        "practiceTask": "Implement a cache-aside lookup with TTL invalidation.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Pub/Sub, Streams & Rate Limiting",
         "explanation": "Build atomic rate limiters and lightweight message queues in Redis.",
         "example": "INCR ratelimit:ip:127.0.0.1",
-        "practiceTask": "Create a sliding-window or fixed-window rate limiter."
+        "practiceTask": "Create a sliding-window or fixed-window rate limiter.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -580,25 +715,40 @@
         "title": "Variables, Value vs Reference Types & Type System",
         "explanation": "Understand stack vs heap allocation, structs vs classes, nullable reference types, and generics.",
         "example": "public record UserDto(int Id, string Name);",
-        "practiceTask": "Model a small domain DTO hierarchy using records, structs, and nullable annotations."
+        "practiceTask": "Model a small domain DTO hierarchy using records, structs, and nullable annotations.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "OOP, Interfaces & Polymorphism",
         "explanation": "Design decoupled components using interfaces, abstract classes, and runtime dispatch.",
         "example": "public interface INotifier { Task SendAsync(string message); }",
-        "practiceTask": "Implement two INotifier strategies and switch them via constructor injection."
+        "practiceTask": "Implement two INotifier strategies and switch them via constructor injection.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       },
       {
         "title": "Async/Await & Parallel Processing",
         "explanation": "Use Task, async/await, and Parallel/Channels safely without deadlocks or thread starvation.",
         "example": "await Task.WhenAll(fetchUsersTask, fetchOrdersTask);",
-        "practiceTask": "Run 3 independent I/O tasks concurrently with a CancellationToken timeout."
+        "practiceTask": "Run 3 independent I/O tasks concurrently with a CancellationToken timeout.",
+        "id": "t3",
+        "dependsOn": [
+          "t1"
+        ]
       },
       {
         "title": "Memory Management, GC & LINQ Performance",
         "explanation": "Reason about garbage collection generations, IDisposable, Span<T>, and deferred LINQ execution.",
         "example": "using var stream = File.OpenRead(path);",
-        "practiceTask": "Refactor a LINQ pipeline to avoid redundant ToList() allocations."
+        "practiceTask": "Refactor a LINQ pipeline to avoid redundant ToList() allocations.",
+        "id": "t4",
+        "dependsOn": [
+          "t2",
+          "t3"
+        ]
       }
     ]
   },
@@ -618,13 +768,19 @@
         "title": "Test Strategy & Risk-Based Coverage",
         "explanation": "Balance unit, integration, and E2E tests across critical user journeys.",
         "example": "// Test pyramid: fast unit/API tests + focused E2E smoke checks",
-        "practiceTask": "Write a test plan covering happy paths and failure modes."
+        "practiceTask": "Write a test plan covering happy paths and failure modes.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Bug Reporting & Regression Suites",
         "explanation": "Write reproducible bug reports with steps, expected vs actual, and logs.",
         "example": "// Include environment, payload, and exact assertion failure",
-        "practiceTask": "Automate a regression check for a fixed edge-case bug."
+        "practiceTask": "Automate a regression check for a fixed edge-case bug.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -645,13 +801,19 @@
         "title": "Standalone Components, Signals & DI",
         "explanation": "Build reactive Angular UIs with standalone components, Signals, and services.",
         "example": "readonly steps = signal<LearningStep[]>([]);",
-        "practiceTask": "Build a service-backed component using Angular Signals."
+        "practiceTask": "Build a service-backed component using Angular Signals.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "RxJS Operators & Reactive Forms",
         "explanation": "Handle async streams with switchMap/catchError and typed ReactiveForms.",
         "example": "this.searchControl.valueChanges.pipe(debounceTime(300), switchMap(...))",
-        "practiceTask": "Implement a debounced typeahead search with RxJS."
+        "practiceTask": "Implement a debounced typeahead search with RxJS.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -670,13 +832,19 @@
         "title": "Epics, Stories & Acceptance Criteria",
         "explanation": "Write testable user stories with clear Definition of Done.",
         "example": "// Given/When/Then acceptance criteria per ticket",
-        "practiceTask": "Break an epic into 4 vertical-slice Jira stories."
+        "practiceTask": "Break an epic into 4 vertical-slice Jira stories.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Workflows, Boards & Sprint Tracking",
         "explanation": "Track cycle time, WIP limits, and blockers across sprint columns.",
         "example": "// Limit In-Progress WIP to surface bottlenecks early",
-        "practiceTask": "Configure a Kanban/Scrum board workflow with clear transitions."
+        "practiceTask": "Configure a Kanban/Scrum board workflow with clear transitions.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -696,13 +864,19 @@
         "title": "Scope, Milestones & Risk Management",
         "explanation": "Break goals into deliverable milestones, dependencies, and risk buffers.",
         "example": "// Define critical path, owners, and acceptance criteria per milestone",
-        "practiceTask": "Break a 4-week project into weekly milestones with risk mitigations."
+        "practiceTask": "Break a 4-week project into weekly milestones with risk mitigations.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Stakeholder Alignment & Delivery Metrics",
         "explanation": "Track velocity, blockers, and scope changes transparently.",
         "example": "// Communicate trade-offs early when requirements shift",
-        "practiceTask": "Write a concise status update covering progress, risks, and next steps."
+        "practiceTask": "Write a concise status update covering progress, risks, and next steps.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -722,13 +896,19 @@
         "title": "Pods, Deployments & Services",
         "explanation": "Manage stateless replicas with Deployments and expose them via ClusterIP/LoadBalancer Services.",
         "example": "apiVersion: apps/v1\nkind: Deployment\nspec:\n  replicas: 2",
-        "practiceTask": "Write a Deployment + Service manifest with readiness and liveness probes."
+        "practiceTask": "Write a Deployment + Service manifest with readiness and liveness probes.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "ConfigMaps, Secrets & Resource Limits",
         "explanation": "Externalize configuration safely and set CPU/memory requests and limits.",
         "example": "resources:\n  requests: { cpu: '100m', memory: '128Mi' }",
-        "practiceTask": "Inject an environment variable from a Secret into a Pod spec."
+        "practiceTask": "Inject an environment variable from a Secret into a Pod spec.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -749,13 +929,19 @@
         "title": "Routing, Controllers & Form Requests",
         "explanation": "Handle HTTP requests cleanly with Laravel routes, controllers, and validation rules.",
         "example": "Route::post('/profiles', [ProfileController::class, 'store']);",
-        "practiceTask": "Create a validated REST endpoint using a FormRequest class."
+        "practiceTask": "Create a validated REST endpoint using a FormRequest class.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Eloquent ORM, Migrations & Queues",
         "explanation": "Model database tables with migrations, relationships, and background jobs.",
         "example": "User::with('skills')->findOrFail($id);",
-        "practiceTask": "Define a one-to-many Eloquent relationship and eager-load it."
+        "practiceTask": "Define a one-to-many Eloquent relationship and eager-load it.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -775,13 +961,19 @@
         "title": "Reactivity, Composition API & SFCs",
         "explanation": "Use ref, reactive, computed, and Single-File Components cleanly.",
         "example": "const count = ref(0); const double = computed(() => count.value * 2);",
-        "practiceTask": "Build a reactive filterable skill list using Composition API."
+        "practiceTask": "Build a reactive filterable skill list using Composition API.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Props, Emits & Pinia State",
         "explanation": "Communicate between components and manage shared state predictably.",
         "example": "const emit = defineEmits<{ (e: 'select', id: number): void }>();",
-        "practiceTask": "Extract shared state into a small Pinia store."
+        "practiceTask": "Extract shared state into a small Pinia store.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -801,13 +993,19 @@
         "title": "Visual Hierarchy, Spacing & Typography",
         "explanation": "Guide user attention with consistent type scales, contrast, and whitespace.",
         "example": "// Use 8px spacing grid and clear primary/secondary action contrast",
-        "practiceTask": "Redesign a dense form card with clear visual hierarchy."
+        "practiceTask": "Redesign a dense form card with clear visual hierarchy.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Usability & Accessibility Contrast",
         "explanation": "Ensure WCAG AA color contrast and clear empty/error states.",
         "example": "// Minimum 4.5:1 contrast for body text",
-        "practiceTask": "Audit a UI screen for contrast, focus rings, and error feedback."
+        "practiceTask": "Audit a UI screen for contrast, focus rings, and error feedback.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -827,13 +1025,19 @@
         "title": "Semantic HTML5 & Document Structure",
         "explanation": "Use header, main, section, nav, and landmark elements for clarity and SEO.",
         "example": "<main><section aria-labelledby='gap-title'>...</section></main>",
-        "practiceTask": "Refactor a div-heavy layout into semantic HTML5 landmarks."
+        "practiceTask": "Refactor a div-heavy layout into semantic HTML5 landmarks.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Forms, Validation & Accessibility (ARIA)",
         "explanation": "Build keyboard-accessible forms with proper labels and native validation.",
         "example": "<label for='goal'>Goal</label><input id='goal' required />",
-        "practiceTask": "Audit a form for keyboard navigation and screen-reader labels."
+        "practiceTask": "Audit a form for keyboard navigation and screen-reader labels.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -853,13 +1057,19 @@
         "title": "Core Native Components & Navigation",
         "explanation": "Build screens with View, Text, FlatList, and React Navigation.",
         "example": "<FlatList data={steps} renderItem={({ item }) => <StepRow item={item} />} />",
-        "practiceTask": "Create a 2-screen list-to-detail navigation flow."
+        "practiceTask": "Create a 2-screen list-to-detail navigation flow.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Platform APIs, Offline Storage & Performance",
         "explanation": "Avoid JS-thread bottlenecks and persist local state with AsyncStorage.",
         "example": "// Use memoized renderItem and keyExtractor on long lists",
-        "practiceTask": "Persist user profile state locally across app restarts."
+        "practiceTask": "Persist user profile state locally across app restarts.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -879,13 +1089,19 @@
         "title": "Filesystem, Permissions & Processes",
         "explanation": "Manage users, chmod/chown, systemd services, and ps/top/lsof.",
         "example": "systemctl status nginx && ss -tulpn | grep 8080",
-        "practiceTask": "Diagnose a port conflict and inspect process logs with journalctl."
+        "practiceTask": "Diagnose a port conflict and inspect process logs with journalctl.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Networking, SSH & Troubleshooting",
         "explanation": "Debug DNS, ports, and HTTP connectivity with curl, dig, and ssh.",
         "example": "curl -I http://localhost:8080/api/health",
-        "practiceTask": "Write a quick server health-check diagnostic checklist."
+        "practiceTask": "Write a quick server health-check diagnostic checklist.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -905,13 +1121,19 @@
         "title": "Mobile UX, Constraints & Offline-First",
         "explanation": "Design for touch targets, flaky networks, and battery/memory limits.",
         "example": "// Cache read data locally and queue writes when offline",
-        "practiceTask": "Design an offline-resilient sync flow for mobile."
+        "practiceTask": "Design an offline-resilient sync flow for mobile.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "App Lifecycle, Permissions & Release",
         "explanation": "Handle background/foreground transitions and runtime permissions gracefully.",
         "example": "// Request permissions just-in-time with clear rationale",
-        "practiceTask": "Audit a mobile flow for network-loss and rotation edge cases."
+        "practiceTask": "Audit a mobile flow for network-loss and rotation edge cases.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -931,13 +1153,19 @@
         "title": "Workflows, Jobs & Caching",
         "explanation": "Automate build and test runs on push/PR with dependency caching.",
         "example": "uses: actions/cache@v4",
-        "practiceTask": "Write a GitHub Actions workflow running ./gradlew test on every PR."
+        "practiceTask": "Write a GitHub Actions workflow running ./gradlew test on every PR.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Secrets, Matrix Builds & Artifacts",
         "explanation": "Use repository secrets safely and upload test reports on failure.",
         "example": "env: { JAVA_HOME: ... }",
-        "practiceTask": "Add a matrix build testing across OS/JDK versions."
+        "practiceTask": "Add a matrix build testing across OS/JDK versions.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -957,13 +1185,19 @@
         "title": "AI System Design & Problem Framing",
         "explanation": "Choose between rules, classical ML, and LLMs based on determinism and cost.",
         "example": "// Use deterministic graph logic where exactness matters, LLMs for synthesis",
-        "practiceTask": "Map an app's features into deterministic vs AI-powered components."
+        "practiceTask": "Map an app's features into deterministic vs AI-powered components.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Evaluation, Latency & Cost Guardrails",
         "explanation": "Measure accuracy, latency, and token budgets with graceful fallbacks.",
         "example": "// Always define a fallback when external AI inference fails",
-        "practiceTask": "Design an evaluation checklist for an AI-assisted feature."
+        "practiceTask": "Design an evaluation checklist for an AI-assisted feature.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -983,13 +1217,19 @@
         "title": "IAM, Projects & Cloud Run",
         "explanation": "Deploy containerized APIs serverlessly on Cloud Run with scoped service accounts.",
         "example": "gcloud run deploy api --image gcr.io/proj/api --no-allow-unauthenticated",
-        "practiceTask": "Package a REST API container and define its Cloud Run service config."
+        "practiceTask": "Package a REST API container and define its Cloud Run service config.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Cloud Storage, Pub/Sub & BigQuery",
         "explanation": "Connect event-driven pipelines across GCS, Pub/Sub, and BigQuery.",
         "example": "// Use Pub/Sub push/pull subscriptions for decoupled processing",
-        "practiceTask": "Design an analytics ingestion pipeline on GCP."
+        "practiceTask": "Design an analytics ingestion pipeline on GCP.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1010,13 +1250,19 @@
         "title": "Pydantic Models, Path/Query & OpenAPI",
         "explanation": "Validate inputs automatically with Pydantic and generate OpenAPI docs.",
         "example": "@app.post('/api/profiles', status_code=201)\nasync def create(req: ProfileIn): ...",
-        "practiceTask": "Build a 3-endpoint FastAPI app with Pydantic validation."
+        "practiceTask": "Build a 3-endpoint FastAPI app with Pydantic validation.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Async Dependencies & TestClient",
         "explanation": "Inject dependencies cleanly and test endpoints with TestClient.",
         "example": "app.dependency_overrides[get_repo] = lambda: InMemoryRepo()",
-        "practiceTask": "Write pytest tests overriding storage and LLM dependencies."
+        "practiceTask": "Write pytest tests overriding storage and LLM dependencies.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1036,13 +1282,19 @@
         "title": "Declarative Jenkinsfiles & Stages",
         "explanation": "Define build, test, and package stages in source-controlled Jenkinsfiles.",
         "example": "pipeline { agent any; stages { stage('Test') { steps { sh './gradlew test' } } } }",
-        "practiceTask": "Write a 3-stage Jenkinsfile with test report archiving."
+        "practiceTask": "Write a 3-stage Jenkinsfile with test report archiving.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Credentials, Agents & Notifications",
         "explanation": "Inject secrets safely via Credentials Binding without logging them.",
         "example": "withCredentials([string(credentialsId: 'api-key', variable: 'KEY')]) { ... }",
-        "practiceTask": "Configure a parameterized build with failure notifications."
+        "practiceTask": "Configure a parameterized build with failure notifications.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1062,13 +1314,19 @@
         "title": "Exploratory Analysis & KPI Definition",
         "explanation": "Define clear, actionable metrics and segment cohorts accurately.",
         "example": "// Distinguish leading indicators from lagging outcomes",
-        "practiceTask": "Define 3 KPIs and SQL/Python queries for a learning platform."
+        "practiceTask": "Define 3 KPIs and SQL/Python queries for a learning platform.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Data Storytelling & Visualization",
         "explanation": "Choose the right chart type and highlight insights without clutter.",
         "example": "// Use bar/line charts with clear baselines and annotations",
-        "practiceTask": "Summarize a dataset into 3 key findings with supporting visuals."
+        "practiceTask": "Summarize a dataset into 3 key findings with supporting visuals.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1089,13 +1347,19 @@
         "title": "Schema Design: Types, Queries & Mutations",
         "explanation": "Design strongly typed schemas with clear input types and nullability.",
         "example": "type Query { profile(id: ID!): Profile }",
-        "practiceTask": "Define a GraphQL schema for profiles, gaps, and learning steps."
+        "practiceTask": "Define a GraphQL schema for profiles, gaps, and learning steps.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Resolvers & N+1 Prevention (DataLoader)",
         "explanation": "Batch nested database lookups so list queries stay fast.",
         "example": "// Use DataLoader to batch child skill lookups per request",
-        "practiceTask": "Eliminate an N+1 query in a nested GraphQL resolver."
+        "practiceTask": "Eliminate an N+1 query in a nested GraphQL resolver.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1115,13 +1379,19 @@
         "title": "Grid System & Utility Classes",
         "explanation": "Use Bootstrap's 12-column responsive grid, spacing utilities, and breakpoints.",
         "example": "<div class='row'><div class='col-md-6'>...</div></div>",
-        "practiceTask": "Build a responsive 2-column form and summary card layout."
+        "practiceTask": "Build a responsive 2-column form and summary card layout.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Components & Theme Customization",
         "explanation": "Customize Bootstrap Sass variables and interactive modals/alerts.",
         "example": "// Override $primary in custom.scss before importing bootstrap",
-        "practiceTask": "Create a custom-themed card + modal workflow."
+        "practiceTask": "Create a custom-themed card + modal workflow.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1141,13 +1411,19 @@
         "title": "Collections, Environments & Variables",
         "explanation": "Organize API requests into environments (local, staging) with dynamic tokens.",
         "example": "pm.environment.set('profileId', pm.response.json().id);",
-        "practiceTask": "Create a Postman collection chaining POST profile -> GET path."
+        "practiceTask": "Create a Postman collection chaining POST profile -> GET path.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Automated Assertions & Newman CLI",
         "explanation": "Write JavaScript test assertions and run collections in CI.",
         "example": "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-        "practiceTask": "Run a Postman collection headless with Newman."
+        "practiceTask": "Run a Postman collection headless with Newman.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1168,13 +1444,19 @@
         "title": "Models, Migrations & Django ORM",
         "explanation": "Define models, relations, and optimized querysets with select_related.",
         "example": "Profile.objects.prefetch_related('skills').all()",
-        "practiceTask": "Model a Profile-Skill schema and write a migration."
+        "practiceTask": "Model a Profile-Skill schema and write a migration.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Views, DRF Serializers & Auth",
         "explanation": "Expose validated REST endpoints with Django REST Framework.",
         "example": "class ProfileSerializer(serializers.ModelSerializer): ...",
-        "practiceTask": "Build a CRUD API viewset with permission checks."
+        "practiceTask": "Build a CRUD API viewset with permission checks.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1194,13 +1476,19 @@
         "title": "Deterministic Test Isolation & Fixtures",
         "explanation": "Ensure tests never depend on shared mutable state or execution order.",
         "example": "// Reset in-memory storage per test case",
-        "practiceTask": "Isolate an integration test suite so tests pass in any order."
+        "practiceTask": "Isolate an integration test suite so tests pass in any order.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "CI Integration & Flake Triage",
         "explanation": "Run automated suites on every commit and quarantine/fix flaky tests.",
         "example": "./gradlew test --no-daemon",
-        "practiceTask": "Configure a CI test step that fails on any regression."
+        "practiceTask": "Configure a CI test step that fails on any regression.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1221,13 +1509,19 @@
         "title": "DI, Controllers & Bean Validation",
         "explanation": "Build layered REST APIs with @RestController, services, and @Valid DTOs.",
         "example": "@PostMapping('/api/profiles') public ResponseEntity<Profile> create(@Valid @RequestBody ...) {}",
-        "practiceTask": "Implement a validated Spring Boot endpoint with @ControllerAdvice."
+        "practiceTask": "Implement a validated Spring Boot endpoint with @ControllerAdvice.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Spring Data JPA & Testing",
         "explanation": "Persist entities cleanly and write @SpringBootTest / MockMvc tests.",
         "example": "interface ProfileRepository extends JpaRepository<Profile, String> {}",
-        "practiceTask": "Write a MockMvc integration test for happy and 404 paths."
+        "practiceTask": "Write a MockMvc integration test for happy and 404 paths.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1247,13 +1541,19 @@
         "title": "HCL Resources, Variables & State",
         "explanation": "Declare cloud infrastructure reproducibly and manage remote state locking.",
         "example": "resource 'aws_s3_bucket' 'artifacts' { bucket = var.bucket_name }",
-        "practiceTask": "Write a Terraform module for a storage bucket with variables and outputs."
+        "practiceTask": "Write a Terraform module for a storage bucket with variables and outputs.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Modules, Plan & Drift Detection",
         "explanation": "Preview changes with terraform plan before applying to environments.",
         "example": "terraform plan -out=tfplan && terraform apply tfplan",
-        "practiceTask": "Split dev/prod environments using reusable Terraform modules."
+        "practiceTask": "Split dev/prod environments using reusable Terraform modules.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1273,13 +1573,19 @@
         "title": "Embedded Storage, WAL Mode & Transactions",
         "explanation": "Use SQLite for fast local/embedded persistence with WAL concurrency.",
         "example": "PRAGMA journal_mode=WAL;",
-        "practiceTask": "Create a local SQLite schema and run transactional batch inserts."
+        "practiceTask": "Create a local SQLite schema and run transactional batch inserts.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Indexes & Migrations",
         "explanation": "Keep queries fast and evolve schemas safely with versioned migrations.",
         "example": "CREATE INDEX IF NOT EXISTS idx_steps_profile ON steps(profile_id);",
-        "practiceTask": "Write an idempotent SQLite migration script."
+        "practiceTask": "Write an idempotent SQLite migration script.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1300,13 +1606,19 @@
         "title": "Firestore Data Modeling & Security Rules",
         "explanation": "Structure collections/subcollections and enforce auth in Security Rules.",
         "example": "allow write: if request.auth != null && request.auth.uid == userId;",
-        "practiceTask": "Write Firestore rules restricting profile writes to the owner."
+        "practiceTask": "Write Firestore rules restricting profile writes to the owner.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Firebase Auth & Cloud Functions",
         "explanation": "Authenticate users and run reactive backend triggers.",
         "example": "// Trigger a function on profile update to recompute gap summary",
-        "practiceTask": "Integrate Firebase Auth token verification in an API."
+        "practiceTask": "Integrate Firebase Auth token verification in an API.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1326,13 +1638,19 @@
         "title": "Auto Layout, Components & Variants",
         "explanation": "Build scalable design systems with reusable components and variants.",
         "example": "// Use Auto Layout constraints + component properties for buttons/cards",
-        "practiceTask": "Create a responsive card component with default/hover/done variants."
+        "practiceTask": "Create a responsive card component with default/hover/done variants.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Design Tokens & Dev Handoff",
         "explanation": "Define color/spacing styles and inspect specs cleanly for frontend devs.",
         "example": "// Name tokens semantically: surface-primary, text-muted",
-        "practiceTask": "Prepare a 3-screen clickable prototype for handoff."
+        "practiceTask": "Prepare a 3-screen clickable prototype for handoff.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1353,13 +1671,19 @@
         "title": "Routing & Middleware Pipeline",
         "explanation": "Chain request parsing, auth, and validation middleware cleanly.",
         "example": "app.post('/api/profiles', validateBody, createProfile);",
-        "practiceTask": "Write a request-timing and structured error-handling middleware."
+        "practiceTask": "Write a request-timing and structured error-handling middleware.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Async Error Handling & Testing",
         "explanation": "Catch async route rejections and test endpoints with Supertest.",
         "example": "app.use((err, req, res, next) => res.status(400).json({ error: err.message }));",
-        "practiceTask": "Add integration tests for 201 and 400 responses."
+        "practiceTask": "Add integration tests for 201 and 400 responses.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1379,13 +1703,19 @@
         "title": "API Contracts, Versioning & Status Codes",
         "explanation": "Design predictable endpoints with clear 2xx/4xx/5xx semantics.",
         "example": "// 201 Created, 400 Validation Error, 404 Not Found",
-        "practiceTask": "Write an OpenAPI spec for a 4-endpoint resource."
+        "practiceTask": "Write an OpenAPI spec for a 4-endpoint resource.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Pagination, Idempotency & Rate Limiting",
         "explanation": "Protect APIs with cursor pagination, idempotency keys, and rate limits.",
         "example": "GET /api/items?cursor=abc&limit=20",
-        "practiceTask": "Design an idempotent POST/PUT contract for flaky clients."
+        "practiceTask": "Design an idempotent POST/PUT contract for flaky clients.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1406,13 +1736,19 @@
         "title": "PL/SQL, Sequences & Relational Constraints",
         "explanation": "Write structured PL/SQL blocks, packages, and integrity constraints.",
         "example": "SELECT id, name FROM skills WHERE parent_id IS NULL;",
-        "practiceTask": "Create a parameterized PL/SQL procedure with exception handling."
+        "practiceTask": "Create a parameterized PL/SQL procedure with exception handling.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Execution Plans & Partitioning",
         "explanation": "Analyze Oracle explain plans and partition large tables effectively.",
         "example": "EXPLAIN PLAN FOR SELECT * FROM learning_steps WHERE profile_id = :id;",
-        "practiceTask": "Tune a join query using indexes and inspect the plan."
+        "practiceTask": "Tune a join query using indexes and inspect the plan.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1433,13 +1769,19 @@
         "title": "Batch & Streaming Pipelines (ETL/ELT)",
         "explanation": "Design idempotent, partitioned ingestion and transformation pipelines.",
         "example": "// Partition outputs by date and make writes idempotent",
-        "practiceTask": "Design an idempotent daily ETL job with schema validation."
+        "practiceTask": "Design an idempotent daily ETL job with schema validation.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Data Quality, Lineage & Warehousing",
         "explanation": "Enforce schema checks, null constraints, and star/snowflake schemas.",
         "example": "// Fail fast or quarantine malformed records before warehouse load",
-        "practiceTask": "Add row-count and schema assertions to a data pipeline."
+        "practiceTask": "Add row-count and schema assertions to a data pipeline.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1460,13 +1802,19 @@
         "title": "Service Boundaries & Bounded Contexts",
         "explanation": "Split domains by data ownership and minimize synchronous coupling.",
         "example": "// Each service owns its database schema and exposes versioned APIs",
-        "practiceTask": "Define service boundaries and contracts for 2 collaborating services."
+        "practiceTask": "Define service boundaries and contracts for 2 collaborating services.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Resilience: Timeouts, Retries & Circuit Breakers",
         "explanation": "Prevent cascading failures across network hops.",
         "example": "// Set bounded timeouts + idempotent retries + fallback responses",
-        "practiceTask": "Add timeout and fallback handling to an inter-service client."
+        "practiceTask": "Add timeout and fallback handling to an inter-service client.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1486,13 +1834,19 @@
         "title": "Auto-Waiting Locators & Assertions",
         "explanation": "Use role/text locators and web-first assertions for flake-free tests.",
         "example": "await expect(page.getByText('Next: Step 1')).toBeVisible();",
-        "practiceTask": "Write a Playwright test verifying profile creation and path rendering."
+        "practiceTask": "Write a Playwright test verifying profile creation and path rendering.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "API Mocking & Trace Viewer",
         "explanation": "Intercept network calls with page.route() and debug via traces.",
         "example": "await page.route('**/api/agent/**', route => route.fulfill({ ... }));",
-        "practiceTask": "Test offline fallback UI by mocking a 500 API response."
+        "practiceTask": "Test offline fallback UI by mocking a 500 API response.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1513,13 +1867,19 @@
         "title": "Pointers, References & RAII",
         "explanation": "Manage object lifetimes deterministically using smart pointers and RAII.",
         "example": "auto ptr = std::make_unique<SkillNode>(1, \"C++\");",
-        "practiceTask": "Replace raw new/delete with unique_ptr and vector."
+        "practiceTask": "Replace raw new/delete with unique_ptr and vector.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "OOP, Templates & STL Algorithms",
         "explanation": "Write zero-overhead generic code with templates, const-correctness, and STL.",
         "example": "std::sort(steps.begin(), steps.end(), ...);",
-        "practiceTask": "Implement a generic filter/sort helper using STL algorithms."
+        "practiceTask": "Implement a generic filter/sort helper using STL algorithms.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1539,13 +1899,19 @@
         "title": "Resource Modeling & HTTP Methods",
         "explanation": "Use nouns for resources and GET/POST/PUT/PATCH/DELETE consistently.",
         "example": "PATCH /api/profiles/{id}/path/steps/{stepId}",
-        "practiceTask": "Design a RESTful resource hierarchy for profiles and steps."
+        "practiceTask": "Design a RESTful resource hierarchy for profiles and steps.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Validation, Error Payloads & Caching",
         "explanation": "Return consistent error JSON payloads and appropriate HTTP status codes.",
         "example": "{ \"error\": \"Profile not found\" } // 404 Not Found",
-        "practiceTask": "Implement centralized StatusPages/error-handler mapping."
+        "practiceTask": "Implement centralized StatusPages/error-handler mapping.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1565,13 +1931,19 @@
         "title": "Unit Tests, Matchers & Async Testing",
         "explanation": "Test pure functions and async promises with clear arrange-act-assert blocks.",
         "example": "expect(score).toBeGreaterThanOrEqual(0); expect(score).toBeLessThanOrEqual(1);",
-        "practiceTask": "Write unit tests for a gap similarity calculator."
+        "practiceTask": "Write unit tests for a gap similarity calculator.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Mocking & Spying Dependencies",
         "explanation": "Mock HTTP/external clients cleanly to test failure fallbacks.",
         "example": "jest.spyOn(api, 'recommend').mockRejectedValueOnce(new Error('500'));",
-        "practiceTask": "Test both success and fallback paths with mocked fetch."
+        "practiceTask": "Test both success and fallback paths with mocked fetch.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1591,13 +1963,19 @@
         "title": "Sound Null Safety & Futures/Streams",
         "explanation": "Write null-safe Dart code and handle async flows with Future and Stream.",
         "example": "Future<List<Skill>> loadSkills() async { ... }",
-        "practiceTask": "Create a typed API client in Dart with async/await error handling."
+        "practiceTask": "Create a typed API client in Dart with async/await error handling.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Classes, Mixins & Isolates",
         "explanation": "Compose behavior with mixins and offload heavy work to Isolates.",
         "example": "sealed class LoadState {} class Ready extends LoadState {}",
-        "practiceTask": "Model UI loading states using Dart 3 sealed classes."
+        "practiceTask": "Model UI loading states using Dart 3 sealed classes.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1617,13 +1995,19 @@
         "title": "Widget Tree, Stateless vs Stateful Widgets",
         "explanation": "Compose immutable UI trees and manage local widget state cleanly.",
         "example": "class SkillChip extends StatelessWidget { ... }",
-        "practiceTask": "Build a reusable skill chip widget with delete callback."
+        "practiceTask": "Build a reusable skill chip widget with delete callback.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Async Futures, State & Platform Channels",
         "explanation": "Fetch REST APIs with FutureBuilder and manage app state cleanly.",
         "example": "FutureBuilder<List<Skill>>(future: api.getSkills(), builder: ...)",
-        "practiceTask": "Connect a Flutter screen to a REST endpoint with loading/error states."
+        "practiceTask": "Connect a Flutter screen to a REST endpoint with loading/error states.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1643,13 +2027,19 @@
         "title": "Activity/Fragment Lifecycle & ViewModel",
         "explanation": "Preserve UI state across configuration changes with ViewModel and StateFlow.",
         "example": "class PathViewModel : ViewModel() { val state = MutableStateFlow(...) }",
-        "practiceTask": "Build a ViewModel that survives screen rotation."
+        "practiceTask": "Build a ViewModel that survives screen rotation.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Jetpack Compose & Background Work",
         "explanation": "Build declarative UIs in Compose and schedule work with WorkManager.",
         "example": "@Composable fun StepCard(step: LearningStep) { ... }",
-        "practiceTask": "Create a Compose list screen with state hoisting."
+        "practiceTask": "Create a Compose list screen with state hoisting.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1669,13 +2059,19 @@
         "title": "Supervised vs Unsupervised Learning & Splits",
         "explanation": "Prevent data leakage using proper train/validation/test splits.",
         "example": "train_test_split(X, y, test_size=0.2, random_state=42)",
-        "practiceTask": "Train a baseline classifier and evaluate precision/recall."
+        "practiceTask": "Train a baseline classifier and evaluate precision/recall.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Feature Engineering, Overfitting & Evaluation",
         "explanation": "Regularize models and choose metrics aligned with business cost.",
         "example": "// Compare baseline vs tuned model on cross-validation F1",
-        "practiceTask": "Diagnose overfitting with learning curves and tune regularization."
+        "practiceTask": "Diagnose overfitting with learning curves and tune regularization.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1695,13 +2091,19 @@
         "title": "Power Apps, Power Automate & Connectors",
         "explanation": "Build low-code forms and automated approval/notification flows.",
         "example": "// Trigger Power Automate flow when a new item is created",
-        "practiceTask": "Build an automated approval flow connecting Forms and Teams."
+        "practiceTask": "Build an automated approval flow connecting Forms and Teams.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Dataverse & Power BI Integration",
         "explanation": "Store structured entities in Dataverse and report on them in Power BI.",
         "example": "// Separate dev/test/prod solutions using ALM pipelines",
-        "practiceTask": "Package a Power Platform solution for environment promotion."
+        "practiceTask": "Package a Power Platform solution for environment promotion.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1721,13 +2123,19 @@
         "title": "Exchanges, Queues & Bindings",
         "explanation": "Route messages cleanly using direct, topic, and fanout exchanges.",
         "example": "// Producer -> Topic Exchange -> Bound Consumer Queues",
-        "practiceTask": "Design a topic exchange routing events to two independent consumers."
+        "practiceTask": "Design a topic exchange routing events to two independent consumers.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Acks, Prefetch & Dead-Letter Queues",
         "explanation": "Guarantee at-least-once delivery with manual acks and DLQs.",
         "example": "channel.basicAck(deliveryTag, false);",
-        "practiceTask": "Configure a Dead-Letter Exchange for failed message retries."
+        "practiceTask": "Configure a Dead-Letter Exchange for failed message retries.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1747,13 +2155,19 @@
         "title": "Azure Pipelines YAML & Artifacts",
         "explanation": "Automate builds, tests, and package publishing in azure-pipelines.yml.",
         "example": "trigger: ['main']\npool: { vmImage: 'ubuntu-latest' }",
-        "practiceTask": "Write a multi-stage Azure Pipeline with test result publishing."
+        "practiceTask": "Write a multi-stage Azure Pipeline with test result publishing.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Boards, Repos & Release Gates",
         "explanation": "Link commits to work items and enforce PR reviewers + build checks.",
         "example": "// Require passing build + 1 reviewer before merging to main",
-        "practiceTask": "Configure branch policies on main."
+        "practiceTask": "Configure branch policies on main.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1772,7 +2186,9 @@
         "title": "DOM Selection, Events & AJAX",
         "explanation": "Query elements, delegate events, and migrate legacy AJAX calls cleanly.",
         "example": "$('#list').on('click', '.item', handler);",
-        "practiceTask": "Replace a jQuery AJAX call with native fetch() while keeping behavior identical."
+        "practiceTask": "Replace a jQuery AJAX call with native fetch() while keeping behavior identical.",
+        "id": "t1",
+        "dependsOn": []
       }
     ]
   },
@@ -1791,13 +2207,19 @@
         "title": "DataFrames, Filtering & GroupBy",
         "explanation": "Clean, filter, merge, and aggregate tabular datasets cleanly.",
         "example": "df.groupby('category')['hours'].agg(['count', 'mean'])",
-        "practiceTask": "Load a CSV dataset, handle missing values, and compute group summaries."
+        "practiceTask": "Load a CSV dataset, handle missing values, and compute group summaries.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Joins, Pivoting & Performance",
         "explanation": "Combine datasets with merge() and prefer vectorized Series operations.",
         "example": "pd.merge(profiles, skills, on='skill_id', how='left')",
-        "practiceTask": "Build a clean ETL script outputting summary metrics to JSON."
+        "practiceTask": "Build a clean ETL script outputting summary metrics to JSON.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1818,13 +2240,19 @@
         "title": "T-SQL, Joins & Stored Procedures",
         "explanation": "Write set-based T-SQL queries, CTEs, and parameterized procedures.",
         "example": "SELECT TOP 10 name FROM Skills ORDER BY id;",
-        "practiceTask": "Refactor a cursor loop into a set-based CTE query."
+        "practiceTask": "Refactor a cursor loop into a set-based CTE query.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Execution Plans & Indexing",
         "explanation": "Analyze clustered vs non-clustered indexes and avoid table scans.",
         "example": "CREATE NONCLUSTERED INDEX IX_Steps_Profile ON Steps(ProfileId);",
-        "practiceTask": "Inspect an execution plan and add a covering index."
+        "practiceTask": "Inspect an execution plan and add a covering index.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1844,13 +2272,19 @@
         "title": "Locators & Explicit Waits",
         "explanation": "Avoid flaky sleeps by using CSS/XPath locators and WebDriverWait.",
         "example": "new WebDriverWait(driver, Duration.ofSeconds(5)).until(...)",
-        "practiceTask": "Automate a form submission flow using explicit waits."
+        "practiceTask": "Automate a form submission flow using explicit waits.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Page Object Model (POM)",
         "explanation": "Separate page selectors from test assertions for maintainability.",
         "example": "// Encapsulate login/profile actions inside Page classes",
-        "practiceTask": "Refactor a browser test into the Page Object Model."
+        "practiceTask": "Refactor a browser test into the Page Object Model.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1870,13 +2304,19 @@
         "title": "Metrics, PromQL & Dashboards",
         "explanation": "Visualize RED/USE metrics (Rate, Errors, Duration) with clean panels.",
         "example": "rate(http_requests_total{status=~'5..'}[5m])",
-        "practiceTask": "Build a latency & error-rate dashboard for a REST service."
+        "practiceTask": "Build a latency & error-rate dashboard for a REST service.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Alert Rules & Incident Triage",
         "explanation": "Define actionable alert thresholds that avoid alert fatigue.",
         "example": "// Alert on sustained SLO burn rate rather than single spikes",
-        "practiceTask": "Configure an alert rule for elevated 5xx error rates."
+        "practiceTask": "Configure an alert rule for elevated 5xx error rates.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1896,13 +2336,19 @@
         "title": "Utility-First Layout & Responsive Design",
         "explanation": "Compose Flexbox/Grid layouts and responsive breakpoints directly in markup.",
         "example": "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>",
-        "practiceTask": "Build a responsive dashboard card using Tailwind utility classes."
+        "practiceTask": "Build a responsive dashboard card using Tailwind utility classes.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Design System Consistency & States",
         "explanation": "Apply consistent spacing, focus rings, and dark-mode variants.",
         "example": "<button class='rounded-lg px-4 py-2 hover:bg-sky-400 focus:ring-2'>",
-        "practiceTask": "Style an interactive form with accessible focus and disabled states."
+        "practiceTask": "Style an interactive form with accessible focus and disabled states.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1921,13 +2367,19 @@
         "title": "Scrum Roles, Events & Artifacts",
         "explanation": "Run Sprint Planning, Daily Standup, Review, and Retro with clear goals.",
         "example": "// Sprint Goal guides trade-offs during the sprint",
-        "practiceTask": "Draft a Sprint Goal and backlog for a 2-week sprint."
+        "practiceTask": "Draft a Sprint Goal and backlog for a 2-week sprint.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Estimation & Velocity Tracking",
         "explanation": "Size stories relatively and use historical velocity for realistic commitments.",
         "example": "// Use story points for relative complexity, not hours",
-        "practiceTask": "Refine and estimate 5 backlog items with acceptance criteria."
+        "practiceTask": "Refine and estimate 5 backlog items with acceptance criteria.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1947,13 +2399,19 @@
         "title": "Themes, Template Hierarchy & Hooks",
         "explanation": "Customize rendering safely using child themes, actions, and filters.",
         "example": "add_filter('the_title', fn($t) => esc_html($t));",
-        "practiceTask": "Create a child theme hook that appends reading time to posts."
+        "practiceTask": "Create a child theme hook that appends reading time to posts.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Custom Post Types & REST Endpoints",
         "explanation": "Register structured content types and expose them via WP REST API.",
         "example": "register_post_type('course', ['public' => true, 'show_in_rest' => true]);",
-        "practiceTask": "Register a custom post type and query it over /wp-json."
+        "practiceTask": "Register a custom post type and query it over /wp-json.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -1973,13 +2431,19 @@
         "title": "Agentic Workflows, CLAUDE.md & Rules",
         "explanation": "Steer coding agents with repo-level rules, clear specs, and verification gates.",
         "example": "// Define architecture boundaries and test commands in AGENTS.md / CLAUDE.md",
-        "practiceTask": "Create project rules and verify an agent follows them."
+        "practiceTask": "Create project rules and verify an agent follows them.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Test-Driven Iteration & Diff Review",
         "explanation": "Run automated tests after every change and review diffs before committing.",
         "example": "// Never commit without verifying tests and reviewing the diff",
-        "practiceTask": "Use an agent to plan, implement, and test a new endpoint."
+        "practiceTask": "Use an agent to plan, implement, and test a new endpoint.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2000,13 +2464,19 @@
         "title": "Structs, Interfaces & Error Values",
         "explanation": "Use implicit interfaces, composition, and explicit error returns.",
         "example": "type Store interface { Get(id string) (Profile, error) }",
-        "practiceTask": "Implement an in-memory Store interface with explicit error handling."
+        "practiceTask": "Implement an in-memory Store interface with explicit error handling.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Goroutines, Channels & Context",
         "explanation": "Coordinate concurrent tasks safely with goroutines, channels, and context.WithTimeout.",
         "example": "ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)",
-        "practiceTask": "Fan out 3 concurrent HTTP checks and aggregate results with a timeout."
+        "practiceTask": "Fan out 3 concurrent HTTP checks and aggregate results with a timeout.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2026,13 +2496,19 @@
         "title": "Shell Scripting, Pipes & Exit Codes",
         "explanation": "Write safe scripts with set -euo pipefail, quoting, and exit checks.",
         "example": "#!/usr/bin/env bash\nset -euo pipefail",
-        "practiceTask": "Write a script that checks service health and exits non-zero on failure."
+        "practiceTask": "Write a script that checks service health and exits non-zero on failure.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Text Processing (grep, awk, sed, jq)",
         "explanation": "Parse logs and JSON outputs quickly from the command line.",
         "example": "curl -s localhost:8080/api/skills | jq 'length'",
-        "practiceTask": "Extract error lines from a log file and count occurrences."
+        "practiceTask": "Extract error lines from a log file and count occurrences.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2052,13 +2528,19 @@
         "title": "SwiftUI Views & State Management",
         "explanation": "Build declarative iOS screens with @State, @Observable, and NavigationStack.",
         "example": "struct StepRow: View { let step: LearningStep; var body: some View { ... } }",
-        "practiceTask": "Build a master-detail SwiftUI flow for learning steps."
+        "practiceTask": "Build a master-detail SwiftUI flow for learning steps.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "URLSession Async/Await & Persistence",
         "explanation": "Fetch JSON APIs safely using Codable and async/await.",
         "example": "let (data, _) = try await URLSession.shared.data(from: url)",
-        "practiceTask": "Decode a REST endpoint into Codable structs with error handling."
+        "practiceTask": "Decode a REST endpoint into Codable structs with error handling.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2078,13 +2560,19 @@
         "title": "Buckets, Prefixes & Access Policies",
         "explanation": "Block public access by default and grant scoped read/write via IAM.",
         "example": "// Enable SSE-S3 encryption and Block Public Access",
-        "practiceTask": "Write a bucket policy allowing access only from one IAM role."
+        "practiceTask": "Write a bucket policy allowing access only from one IAM role.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Pre-Signed URLs & Lifecycle Rules",
         "explanation": "Serve temporary uploads/downloads safely and archive old objects.",
         "example": "// Generate a 5-minute pre-signed PUT URL from the backend",
-        "practiceTask": "Configure a lifecycle rule to expire temporary objects after 30 days."
+        "practiceTask": "Configure a lifecycle rule to expire temporary objects after 30 days.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2104,13 +2592,19 @@
         "title": "ESM Dev Server & Fast HMR",
         "explanation": "Leverage native ES modules for instant dev startup and Hot Module Replacement.",
         "example": "export default defineConfig({ server: { proxy: { '/api': 'http://localhost:8080' } } });",
-        "practiceTask": "Configure Vite dev proxy to forward /api requests to a Ktor backend."
+        "practiceTask": "Configure Vite dev proxy to forward /api requests to a Ktor backend.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Production Bundling & Env Variables",
         "explanation": "Build optimized Rollup bundles and expose only safe VITE_ env vars.",
         "example": "// Never put secret keys in VITE_ variables",
-        "practiceTask": "Optimize chunk splitting for a multi-page frontend."
+        "practiceTask": "Optimize chunk splitting for a multi-page frontend.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2130,13 +2624,19 @@
         "title": "ndarrays, Broadcasting & Vectorization",
         "explanation": "Replace slow Python loops with vectorized NumPy array operations.",
         "example": "scores = np.clip(raw_scores * 0.75 + bonus, 0.0, 1.0)",
-        "practiceTask": "Compute cosine similarity between two embedding vectors using NumPy."
+        "practiceTask": "Compute cosine similarity between two embedding vectors using NumPy.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Indexing, Reshaping & Memory Views",
         "explanation": "Slice, reshape, and aggregate multi-dimensional arrays efficiently.",
         "example": "matrix.mean(axis=1, keepdims=True)",
-        "practiceTask": "Normalize a 2D feature matrix along rows without explicit loops."
+        "practiceTask": "Normalize a 2D feature matrix along rows without explicit loops.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2156,13 +2656,19 @@
         "title": "Blueprints, Request Validation & JSON APIs",
         "explanation": "Organize routes into Blueprints with clean JSON error handlers.",
         "example": "@bp.route('/api/health') def health(): return {'status': 'ok'}",
-        "practiceTask": "Create a modular Flask Blueprint with 400/404 JSON error handlers."
+        "practiceTask": "Create a modular Flask Blueprint with 400/404 JSON error handlers.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "App Factory, Config & Pytest",
         "explanation": "Use the application factory pattern for isolated testing.",
         "example": "def create_app(test_config=None): ...",
-        "practiceTask": "Write pytest client tests for a POST + GET workflow."
+        "practiceTask": "Write pytest client tests for a POST + GET workflow.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2182,13 +2688,19 @@
         "title": "Power Query ETL & Star Schema Modeling",
         "explanation": "Clean raw tables in Power Query and model fact/dimension relationships.",
         "example": "// Avoid bidirectional filters; use a clean Star Schema",
-        "practiceTask": "Transform a flat CSV into a Fact + Dimension model."
+        "practiceTask": "Transform a flat CSV into a Fact + Dimension model.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "DAX Measures & Interactive Dashboards",
         "explanation": "Write CALCULATE, SUMX, and time-intelligence DAX measures.",
         "example": "Completion % = DIVIDE([Done Steps], [Total Steps], 0)",
-        "practiceTask": "Build a KPI dashboard with slicers and drill-through."
+        "practiceTask": "Build a KPI dashboard with slicers and drill-through.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2208,13 +2720,19 @@
         "title": "Runnables, Prompts & Output Parsers",
         "explanation": "Compose prompt templates, models, and structured output parsers cleanly.",
         "example": "chain = prompt | model | JsonOutputParser()",
-        "practiceTask": "Build a typed extraction chain returning Pydantic objects."
+        "practiceTask": "Build a typed extraction chain returning Pydantic objects.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Retrievers, Tools & Fallback Chains",
         "explanation": "Ground responses with retrievers and attach .with_fallbacks().",
         "example": "chain_with_fallback = primary_chain.with_fallbacks([fallback_chain])",
-        "practiceTask": "Implement a chain that falls back gracefully on API error."
+        "practiceTask": "Implement a chain that falls back gracefully on API error.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2235,13 +2753,19 @@
         "title": "Null Safety, Data Classes & Sealed Hierarchies",
         "explanation": "Eliminate NPEs with nullable types, data classes, and exhaustive when.",
         "example": "sealed interface Result { data class Ok(val v: Int): Result }",
-        "practiceTask": "Model API states with a sealed interface and immutable data classes."
+        "practiceTask": "Model API states with a sealed interface and immutable data classes.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Coroutines, Flow & Ktor",
         "explanation": "Write structured concurrent code with suspend functions and CoroutineScope.",
         "example": "suspend fun fetchPlan(): Plan = coroutineScope { ... }",
-        "practiceTask": "Run two async calls concurrently with async/await and handle errors."
+        "practiceTask": "Run two async calls concurrently with async/await and handle errors.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2261,13 +2785,19 @@
         "title": "E2E Specs, Intercepts & Assertions",
         "explanation": "Test real browser flows deterministically by stubbing network responses.",
         "example": "cy.intercept('POST', '/api/agent/recommend', { fixture: 'plan.json' });",
-        "practiceTask": "Write a Cypress test covering profile creation and mocked AI response."
+        "practiceTask": "Write a Cypress test covering profile creation and mocked AI response.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Custom Commands & Flake Prevention",
         "explanation": "Use data-testid selectors and Cypress automatic retryability.",
         "example": "cy.get('[data-testid=\"save-btn\"]').click();",
-        "practiceTask": "Eliminate hard waits in an E2E spec using route aliases."
+        "practiceTask": "Eliminate hard waits in an E2E spec using route aliases.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2287,13 +2817,19 @@
         "title": "Handler Lifecycle, Cold Starts & IAM",
         "explanation": "Keep Lambda handlers stateless, initialize SDK clients outside the handler, and scope IAM.",
         "example": "export const handler = async (event) => ({ statusCode: 200, body: '...' });",
-        "practiceTask": "Write a stateless Lambda handler triggered by API Gateway."
+        "practiceTask": "Write a stateless Lambda handler triggered by API Gateway.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Event Sources, Timeouts & DLQs",
         "explanation": "Handle retries and route failed async events to a Dead-Letter Queue.",
         "example": "// Configure reserved concurrency and SQS DLQ for async invocations",
-        "practiceTask": "Add structured JSON logging and error handling to a Lambda function."
+        "practiceTask": "Add structured JSON logging and error handling to a Lambda function.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2313,13 +2849,19 @@
         "title": ".gitlab-ci.yml Stages & Runners",
         "explanation": "Define build, test, and deploy stages with Docker-in-Docker or shell runners.",
         "example": "test:\n  stage: test\n  script: ['./gradlew test']",
-        "practiceTask": "Create a 3-stage .gitlab-ci.yml with test artifact reporting."
+        "practiceTask": "Create a 3-stage .gitlab-ci.yml with test artifact reporting.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Merge Request Pipelines & Environments",
         "explanation": "Gate merges on passing pipelines and deploy to review/staging apps.",
         "example": "rules: [{ if: '$CI_PIPELINE_SOURCE == \"merge_request_event\"' }]",
-        "practiceTask": "Configure protected branches and manual prod deployment."
+        "practiceTask": "Configure protected branches and manual prod deployment.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2338,13 +2880,19 @@
         "title": "Iterative Delivery & Feedback Loops",
         "explanation": "Deliver small vertical increments frequently and adapt based on feedback.",
         "example": "// Prioritize working software and short feedback cycles",
-        "practiceTask": "Slice a large feature into 3 releasable increments."
+        "practiceTask": "Slice a large feature into 3 releasable increments.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Retrospectives & Continuous Improvement",
         "explanation": "Run blameless retrospectives that produce concrete action items.",
         "example": "// Start / Stop / Continue with 1-2 owned action items",
-        "practiceTask": "Facilitate a 15-minute retro and assign one measurable improvement."
+        "practiceTask": "Facilitate a 15-minute retro and assign one measurable improvement.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2363,13 +2911,19 @@
         "title": "Microsoft 365 Ecosystem & Graph API",
         "explanation": "Integrate Teams, SharePoint, Outlook, and Planner via Microsoft Graph.",
         "example": "GET https://graph.microsoft.com/v1.0/me",
-        "practiceTask": "Design an automated notification workflow using M365 connectors."
+        "practiceTask": "Design an automated notification workflow using M365 connectors.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Security, Permissions & Governance",
         "explanation": "Apply least-privilege Graph scopes and tenant data-loss policies.",
         "example": "// Prefer delegated or scoped application permissions",
-        "practiceTask": "Audit permissions for an internal M365 integration."
+        "practiceTask": "Audit permissions for an internal M365 integration.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2389,13 +2943,19 @@
         "title": "Header, Payload, Signature & Claims",
         "explanation": "Understand JWT structure (HS256/RS256), exp, iss, aud, and sub claims.",
         "example": "// Never trust unverified JWT payloads; always verify signature + exp",
-        "practiceTask": "Decode and validate a JWT's signature and expiration claim."
+        "practiceTask": "Decode and validate a JWT's signature and expiration claim.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Stateless Auth & Refresh Token Hygiene",
         "explanation": "Store tokens safely, keep access tokens short-lived, and rotate refresh tokens.",
         "example": "// Reject alg=none and validate issuer/audience strictly",
-        "practiceTask": "Implement an auth middleware validating Bearer JWTs."
+        "practiceTask": "Implement an auth middleware validating Bearer JWTs.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2415,13 +2975,19 @@
         "title": "JSON Syntax, Schemas & Serialization",
         "explanation": "Model nested objects/arrays cleanly and validate payloads with JSON Schema.",
         "example": "{ \"id\": 1, \"skills\": [\"SQL\", \"Kotlin\"] }",
-        "practiceTask": "Write a JSON Schema validating a user profile payload."
+        "practiceTask": "Write a JSON Schema validating a user profile payload.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Streaming & Safe Parsing",
         "explanation": "Handle unknown fields, nulls, and malformed JSON gracefully.",
         "example": "Json { ignoreUnknownKeys = true; isLenient = true }",
-        "practiceTask": "Add defensive parsing and fallback handling for malformed JSON."
+        "practiceTask": "Add defensive parsing and fallback handling for malformed JSON.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2441,13 +3007,19 @@
         "title": "Clear Instructions, Schemas & Grounding",
         "explanation": "Constrain LLM outputs with explicit JSON schemas and reference data.",
         "example": "// Provide skill_metadata.json topics as grounding context",
-        "practiceTask": "Design a prompt that outputs consistent JSON for topic breakdowns."
+        "practiceTask": "Design a prompt that outputs consistent JSON for topic breakdowns.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Few-Shot Examples & Prompt Evaluation",
         "explanation": "Test prompts across edge cases (empty input, adversarial text, long context).",
         "example": "// Verify output schema compliance across 5 test inputs",
-        "practiceTask": "Iterate on a prompt to eliminate markdown-fence and schema drift."
+        "practiceTask": "Iterate on a prompt to eliminate markdown-fence and schema drift.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2469,13 +3041,19 @@
         "title": "Production LLM Integration & Structured Outputs",
         "explanation": "Enforce JSON schemas, bounded timeouts, and strict input/output validation.",
         "example": "// Parse LLM JSON with lenient decoding + schema validation",
-        "practiceTask": "Build a typed LLM service with MockEngine tests for failure modes."
+        "practiceTask": "Build a typed LLM service with MockEngine tests for failure modes.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Grounding, Fallbacks & Observability",
         "explanation": "Ground prompts in domain catalogs and log latency/fallback rates without secrets.",
         "example": "// Track fallbackUsed and fallbackReason on every AI response",
-        "practiceTask": "Implement a deterministic fallback for an LLM endpoint."
+        "practiceTask": "Implement a deterministic fallback for an LLM endpoint.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2496,13 +3074,19 @@
         "title": "Chunking, Embeddings & Vector Search",
         "explanation": "Split documents cleanly, embed chunks, and retrieve top-k context.",
         "example": "// Balance chunk size (300-800 tokens) with overlap for context continuity",
-        "practiceTask": "Build a small chunk-and-retrieve pipeline over markdown docs."
+        "practiceTask": "Build a small chunk-and-retrieve pipeline over markdown docs.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Grounding, Citations & Evaluation",
         "explanation": "Instruct the LLM to cite retrieved chunks and refuse when context is missing.",
         "example": "// Measure retrieval recall@k separately from generation quality",
-        "practiceTask": "Add source citations and 'not found' handling to a RAG prompt."
+        "practiceTask": "Add source citations and 'not found' handling to a RAG prompt.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2523,13 +3107,19 @@
         "title": "Chat Completions, Roles & Structured JSON",
         "explanation": "Use system/user roles, temperature control, and JSON response formats.",
         "example": "response_format: { type: 'json_object' }",
-        "practiceTask": "Call a chat completions API and parse strict JSON into typed DTOs."
+        "practiceTask": "Call a chat completions API and parse strict JSON into typed DTOs.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Timeouts, Retries & Deterministic Fallbacks",
         "explanation": "Handle rate limits (429), timeouts, and malformed JSON without crashing.",
         "example": "// Catch HTTP/JSON errors and return deterministic fallback",
-        "practiceTask": "Write a resilient LLM client wrapper tested with a mock HTTP server."
+        "practiceTask": "Write a resilient LLM client wrapper tested with a mock HTTP server.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2548,13 +3138,19 @@
         "title": "Context-Aware Code Generation & Chat",
         "explanation": "Provide clear types, docstrings, and open files for accurate suggestions.",
         "example": "// Write the interface & test signature first, then generate implementation",
-        "practiceTask": "Use Copilot to scaffold unit tests from an existing service interface."
+        "practiceTask": "Use Copilot to scaffold unit tests from an existing service interface.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Reviewing & Verifying AI-Generated Code",
         "explanation": "Always review generated edge cases, security, and test assertions.",
         "example": "// Treat generated code like a PR: verify types, errors, and tests",
-        "practiceTask": "Review and refactor an AI-generated function for edge-case safety."
+        "practiceTask": "Review and refactor an AI-generated function for edge-case safety.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2575,13 +3171,19 @@
         "title": "Modules, Controllers & Dependency Injection",
         "explanation": "Structure scalable Node/TS backends with NestJS decorators and DI.",
         "example": "@Injectable() export class PathService { ... }",
-        "practiceTask": "Create a NestJS module with Controller, Service, and DTO validation."
+        "practiceTask": "Create a NestJS module with Controller, Service, and DTO validation.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Pipes, Guards & E2E Testing",
         "explanation": "Validate inputs with class-validator and test routes with Supertest.",
         "example": "@UsePipes(new ValidationPipe({ whitelist: true }))",
-        "practiceTask": "Add a validation pipe and global exception filter."
+        "practiceTask": "Add a validation pipe and global exception filter.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2600,13 +3202,19 @@
         "title": "Dimensions, Measures & Calculated Fields",
         "explanation": "Distinguish discrete dimensions from aggregated measures and write clean calcs.",
         "example": "IF [Score] >= 0.7 THEN 'High' ELSE 'New' END",
-        "practiceTask": "Build a calculated field categorizing skill readiness."
+        "practiceTask": "Build a calculated field categorizing skill readiness.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "Interactive Dashboards & Filters",
         "explanation": "Combine sheets with dashboard filter actions and clean tooltips.",
         "example": "// Keep dashboards focused on 3-4 key questions",
-        "practiceTask": "Create an interactive skill-gap dashboard with filter actions."
+        "practiceTask": "Create an interactive skill-gap dashboard with filter actions.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   },
@@ -2627,13 +3235,19 @@
         "title": "ASP.NET Core Middleware & Minimal APIs",
         "explanation": "Build fast HTTP endpoints with Minimal APIs or Controllers and DI.",
         "example": "app.MapGet('/api/health', () => Results.Ok(new { status = \"ok\" }));",
-        "practiceTask": "Create a validated Minimal API endpoint with OpenAPI docs."
+        "practiceTask": "Create a validated Minimal API endpoint with OpenAPI docs.",
+        "id": "t1",
+        "dependsOn": []
       },
       {
         "title": "EF Core, Logging & Integration Tests",
         "explanation": "Query databases with EF Core and test with WebApplicationFactory.",
         "example": "await db.Profiles.AsNoTracking().ToListAsync();",
-        "practiceTask": "Write an integration test using WebApplicationFactory."
+        "practiceTask": "Write an integration test using WebApplicationFactory.",
+        "id": "t2",
+        "dependsOn": [
+          "t1"
+        ]
       }
     ]
   }
