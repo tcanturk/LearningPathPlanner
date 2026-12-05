@@ -22,59 +22,30 @@ Every decision must be traceable in your commits. Follow these three rules:
 
 Don't squash, rebase or force-push your history, because that removes the link between this log and your code.
 
-Check your links before you submit:
-
-```
-git log --grep="Decision: D4" --oneline
-git log --oneline -- .worklog/README.md
-```
-
-The first command should list the commits for that decision. The second should show this file growing over the five days, not appearing in one commit at the end.
-
 ## About your build
 
 | | |
 |---|---|
-| Stack you built in | |
-| Interface (API, CLI, UI, other) | |
-| Coding agent(s) and model(s) | |
-| LLM used in the agent feature | |
+| Stack you built in | Kotlin + Ktor (JVM 11, Gradle) |
+| Interface (API, CLI, UI, other) | REST API + Web UI |
+| Coding agent(s) and model(s) | Antigravity |
+| LLM used in the agent feature | DeepSeek (`deepseek-chat`) with deterministic fallback |
 | Extensions built, if any | |
 
 ## Decisions
 
-Copy the block below once per decision.
-
-### D1. Title of the decision
-
-- **When:** day 1, 2, 3, 4 or 5
-- **Area:** for example architecture, data, testing, tooling, interface, agent setup
-- **Context:** what problem or question you faced
-- **Options considered:** the alternatives you weighed, at least two
-- **Choice:** what you went with
-- **Why:** the reasons, including trade-offs you accepted
-- **Agent's role:** what you asked your coding agent to do here, and where you steered, corrected or overruled it
-- **Commits:** short hashes of the commits tagged `Decision: D1`, filled in as you go
-- **Looking back:** would you decide the same way? What would you change with more time?
-
----
-
-### Example
-
-*Delete this example before you submit.*
-
-### D1. Use one shared formatter config instead of editor defaults
+### D1. Build with Kotlin + Ktor REST API, embedded Web UI, and DeepSeek agent
 
 - **When:** day 1
-- **Area:** tooling
-- **Context:** files written by the agent and by me were formatted differently, which made diffs noisy.
-- **Options considered:** rely on editor defaults; add a formatter with a config file in the repo.
-- **Choice:** a formatter with a config file, run before every commit.
-- **Why:** clean diffs make the agent's changes easier to review. Trade-off: one extra setup step.
-- **Agent's role:** I asked the agent to add the config and reformat the repo, then checked that only whitespace changed.
-- **Commits:** `a1b2c3d`, `e4f5a6b`
-- **Looking back:** same choice. I'd set it up before the first commit next time.
+- **Area:** architecture
+- **Context:** We need to build a Learning Path Planner with 5 core capabilities (skill profile, gap analysis on `skills.json`, learning path generation, progress check/replanning, and an LLM/agent feature with failure resilience) in an unfamiliar stack.
+- **Options considered:** (1) Kotlin + Ktor REST backend serving an embedded static Web UI with DeepSeek API integration; (2) Kotlin CLI-only app; (3) Separate backend and Node.js frontend repo.
+- **Choice:** Single-deployable Kotlin + Ktor (Netty) REST service that serves a clean vanilla HTML/CSS/JS Web UI from `resources/static`, using Ktor CIO client for DeepSeek API calls.
+- **Why:** Keeps the entire solution idiomatic to Kotlin/Ktor with zero frontend build toolchain overhead, while delivering an interactive visual demo of the skill graph, learning path, and AI agent responses. Trade-off: vanilla JS UI instead of a component framework, which is simpler to maintain for a 5-day build.
+- **Agent's role:** Asked the agent to establish `AGENTS.md`, log `D1` here, and scaffold the Kotlin + Ktor Gradle project.
+- **Commits:** *(tagged `Decision: D1`)*
+- **Looking back:** Clean, self-contained architecture that lets us focus on domain logic and Ktor idioms.
 
 ## Anything else
 
-Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
+- `DEEPSEEK_API_KEY` is read strictly from environment variables; no secrets are stored in the repo.
