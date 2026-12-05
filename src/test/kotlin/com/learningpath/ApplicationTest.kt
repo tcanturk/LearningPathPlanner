@@ -1,0 +1,212 @@
+package com.learningpath
+
+import com.learningpath.agent.DeepSeekAgentService
+import com.learningpath.model.*
+import com.learningpath.repository.ProfileStorageRepository
+import io.ktor.client.engine.mock.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.server.config.*
+import io.ktor.server.testing.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlin.test.*
+
+class ApplicationTest {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun `health and skills endpoints return expected data`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        application {
+            module(storageRepository = ProfileStorageRepository(storageFile = null))
+        }
+
+        val healthRes = client.get("/api/health")
+        assertEquals(HttpStatusCode.OK, healthRes.status)
+
+        val skillsRes = client.get("/api/skills")
+        assertEquals(HttpStatusCode.OK, skillsRes.status)
+        val skills = json.decodeFromString<List<SkillGraphNodeDto>>(skillsRes.bodyAsText())
+        assertEquals(100, skills.size)
+        val nextJs = skills.firstOrNull { it.name == "Next.js" }
+        assertNotNull(nextJs)
+        assertEquals("Node.js", nextJs.parentName)
+    }
+
+    @Test
+    fun `full lifecycle profile gap analysis learning path progress and replan`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        application {
+            module(storageRepository = ProfileStorageRepository(storageFile = null))
+        }
+
+        // 1. Create profile: knows JavaScript (7), wants Next.js (113, parent Node.js=33) + PostgreSQL (14, parent SQL=92)
+        val createPayload = ProfileUpsertRequest(
+            name = "Alex",
+            experienceSummary = "1 year of frontend JS",
+            currentSkills = listOf(UserSkillInput(skillId = 7, name = "JavaScript", level = SkillLevel.INTERMEDIATE, yearsExperience = 1.0)),
+            goal = LearningGoalInput(
+                title = "Full-Stack Next.js Developer",
+                type = GoalType.ROLE,
+                targetSkillIds = listOf(113, 14)
+            )
+        )
+        val createRes = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(createPayload))
+        }
+        assertEquals(HttpStatusCode.Created, createRes.status)
+        val profile = json.decodeFromString<UserProfile>(createRes.bodyAsText())
+
+        // 2. Gap analysis should include Node.js (prereq), Next.js, SQL (prereq), PostgreSQL, and NOT JavaScript
+        val gapRes = client.get("/api/profiles/${profile.id}/gaps")
+        assertEquals(HttpStatusCode.OK, gapRes.status)
+        val gaps = json.decodeFromString<GapAnalysisResult>(gapRes.bodyAsText())
+        val gapNames = gaps.missingSkills.map { it.name }
+        assertTrue("Node.js" in gapNames)
+        assertTrue("Next.js" in gapNames)
+        assertTrue("SQL" in gapNames)
+        assertTrue("PostgreSQL" in gapNames)
+        assertFalse("JavaScript" in gapNames)
+
+        // Add custom skill & remove SQL
+        val adjustRes = client.post("/api/profiles/${profile.id}/gaps/adjust") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(GapAdjustmentRequest(addSkills = listOf("GraphQL"), removeSkillKeys = listOf("id:92"))))
+        }
+        assertEquals(HttpStatusCode.OK, adjustRes.status)
+        val adjustedGaps = json.decodeFromString<GapAnalysisResult>(adjustRes.bodyAsText())
+        assertTrue(adjustedGaps.missingSkills.any { it.name == "GraphQL" && !it.excluded })
+        assertTrue(adjustedGaps.missingSkills.any { it.name == "SQL" && it.excluded })
+
+        // 3. Learning path should order Node.js before Next.js
+        val pathRes = client.get("/api/profiles/${profile.id}/path")
+        assertEquals(HttpStatusCode.OK, pathRes.status)
+        val pathResp = json.decodeFromString<LearningPathResponse>(pathRes.bodyAsText())
+        val stepNames = pathResp.path.steps.map { it.skillName }
+        assertTrue(stepNames.indexOf("Node.js") < stepNames.indexOf("Next.js"))
+
+        // 4. Mark first step DONE and verify progress
+        val firstStep = pathResp.path.steps.first()
+        val patchRes = client.patch("/api/profiles/${profile.id}/path/steps/${firstStep.id}") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(StepStatusUpdateRequest(StepStatus.DONE)))
+        }
+        assertEquals(HttpStatusCode.OK, patchRes.status)
+        val afterPatch = json.decodeFromString<LearningPathResponse>(patchRes.bodyAsText())
+        assertEquals(1, afterPatch.progress.completedSteps)
+        assertNotNull(afterPatch.progress.nextStep)
+        assertNotEquals(firstStep.id, afterPatch.progress.nextStep?.id)
+
+        // Replan path with a new goal title
+        val replanRes = client.post("/api/profiles/${profile.id}/path/replan") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PathReplanRequest(
+                newGoal = LearningGoalInput(
+                    title = "Backend Platform Engineer",
+                    type = GoalType.STACK,
+                    targetSkillIds = listOf(113, 14)
+                )
+            )))
+        }
+        assertEquals(HttpStatusCode.OK, replanRes.status)
+        val replanned = json.decodeFromString<LearningPathResponse>(replanRes.bodyAsText())
+        assertEquals("Backend Platform Engineer", replanned.path.goalTitle)
+        assertTrue(replanned.progress.changeImpactNote.contains("Backend Platform Engineer"))
+    }
+
+    @Test
+    fun `agent uses deepseek when available and falls back gracefully on failure`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val mockSuccessEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "choices": [
+                        {
+                          "message": {
+                            "role": "assistant",
+                            "content": "{\"summary\":\"Focus on Node.js first.\",\"advice\":[{\"skillName\":\"Node.js\",\"whyItMatters\":\"Prerequisite for Next.js.\",\"miniProject\":\"Build a REST API\",\"resources\":[\"nodejs.org\"]}]}"
+                          }
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val storage = ProfileStorageRepository(storageFile = null)
+        val successAgent = DeepSeekAgentService(
+            apiKeyProvider = { "test-key" },
+            engine = mockSuccessEngine
+        )
+
+        application {
+            module(storageRepository = storage, agentService = successAgent)
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Sam",
+                goal = LearningGoalInput(title = "Next.js", targetSkillIds = listOf(113))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+
+        val agentRes = client.post("/api/agent/recommend") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id)))
+        }
+        assertEquals(HttpStatusCode.OK, agentRes.status)
+        val plan = json.decodeFromString<AgentPlanResponse>(agentRes.bodyAsText())
+        assertEquals("deepseek", plan.source)
+        assertFalse(plan.fallbackUsed)
+        assertEquals("Focus on Node.js first.", plan.summary)
+    }
+
+    @Test
+    fun `agent falls back when deepseek returns error`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val mockFailEngine = MockEngine {
+            respond(
+                content = """{"error":"rate limit"}""",
+                status = HttpStatusCode.TooManyRequests,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val storage = ProfileStorageRepository(storageFile = null)
+        val failingAgent = DeepSeekAgentService(
+            apiKeyProvider = { "test-key" },
+            engine = mockFailEngine
+        )
+
+        application {
+            module(storageRepository = storage, agentService = failingAgent)
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Sam",
+                goal = LearningGoalInput(title = "Next.js", targetSkillIds = listOf(113))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+
+        val agentRes = client.post("/api/agent/recommend") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id)))
+        }
+        assertEquals(HttpStatusCode.OK, agentRes.status)
+        val plan = json.decodeFromString<AgentPlanResponse>(agentRes.bodyAsText())
+        assertEquals("fallback", plan.source)
+        assertTrue(plan.fallbackUsed)
+        assertTrue(plan.advice.isNotEmpty())
+    }
+}

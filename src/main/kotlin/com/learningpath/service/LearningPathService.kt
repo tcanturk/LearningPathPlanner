@@ -1,0 +1,389 @@
+package com.learningpath.service
+
+import com.learningpath.model.*
+import com.learningpath.repository.ProfileStorageRepository
+import com.learningpath.repository.SkillGraphRepository
+import java.time.Instant
+import java.util.UUID
+
+class LearningPathService(
+    private val skillGraph: SkillGraphRepository,
+    private val storage: ProfileStorageRepository
+) {
+    fun listSkills(): List<SkillGraphNodeDto> = skillGraph.toGraphDtos()
+
+    fun listProfiles(): List<UserProfile> = storage.listProfiles()
+
+    fun getProfile(profileId: String): UserProfile? = storage.getProfile(profileId)
+
+    fun createOrUpdateProfile(existingId: String?, request: ProfileUpsertRequest): UserProfile {
+        val now = Instant.now().toString()
+        val existing = existingId?.let { storage.getProfile(it) }
+        val normalizedSkills = request.currentSkills.mapNotNull { input ->
+            val trimmedName = input.name.trim()
+            val resolvedNode = input.skillId?.let { skillGraph.findById(it) }
+                ?: trimmedName.takeIf { it.isNotEmpty() }?.let { skillGraph.findByName(it) }
+            val finalName = resolvedNode?.name ?: trimmedName
+            if (finalName.isEmpty()) return@mapNotNull null
+            UserSkill(
+                skillId = resolvedNode?.id ?: input.skillId,
+                name = finalName,
+                level = input.level,
+                yearsExperience = input.yearsExperience.coerceAtLeast(0.0)
+            )
+        }.distinctBy { it.skillId?.toString() ?: it.name.lowercase() }
+
+        val normalizedGoal = LearningGoal(
+            title = request.goal.title.trim().ifEmpty { "Custom Learning Goal" },
+            type = request.goal.type,
+            targetSkillIds = request.goal.targetSkillIds.filter { skillGraph.findById(it) != null }.distinct(),
+            customSkills = request.goal.customSkills.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        )
+
+        val profile = UserProfile(
+            id = existing?.id ?: UUID.randomUUID().toString().take(8),
+            name = request.name.trim().ifEmpty { "Learner" },
+            experienceSummary = request.experienceSummary.trim(),
+            currentSkills = normalizedSkills,
+            goal = normalizedGoal,
+            excludedGapKeys = existing?.excludedGapKeys ?: emptyList(),
+            addedGapSkills = existing?.addedGapSkills ?: emptyList(),
+            updatedAt = now
+        )
+        return storage.saveProfile(profile)
+    }
+
+    fun deleteProfile(profileId: String): Boolean = storage.deleteProfile(profileId)
+
+    fun analyzeGaps(profileId: String): GapAnalysisResult {
+        val profile = storage.getProfile(profileId)
+            ?: throw IllegalArgumentException("Profile not found: $profileId")
+        return computeGaps(profile)
+    }
+
+    fun adjustGaps(profileId: String, request: GapAdjustmentRequest): GapAnalysisResult {
+        val profile = storage.getProfile(profileId)
+            ?: throw IllegalArgumentException("Profile not found: $profileId")
+
+        val excluded = profile.excludedGapKeys.toMutableSet()
+        excluded.addAll(request.removeSkillKeys.map { it.trim() }.filter { it.isNotEmpty() })
+        excluded.removeAll(request.restoreSkillKeys.map { it.trim() }.toSet())
+
+        val added = profile.addedGapSkills.toMutableList()
+        request.addSkills.map { it.trim() }.filter { it.isNotEmpty() }.forEach { skillName ->
+            val key = skillGraph.findByName(skillName)?.let { "id:${it.id}" }
+                ?: "custom:${skillName.lowercase()}"
+            excluded.remove(key)
+            if (added.none { it.equals(skillName, ignoreCase = true) }) {
+                added.add(skillName)
+            }
+        }
+
+        // If a custom added skill was removed via removeSkillKeys, drop it from addedGapSkills too
+        val removedCustomLower = excluded
+            .filter { it.startsWith("custom:") }
+            .map { it.removePrefix("custom:") }
+            .toSet()
+        added.removeAll { it.lowercase() in removedCustomLower }
+
+        val updated = profile.copy(
+            excludedGapKeys = excluded.toList(),
+            addedGapSkills = added,
+            updatedAt = Instant.now().toString()
+        )
+        storage.saveProfile(updated)
+        return computeGaps(updated)
+    }
+
+    fun generateOrGetPath(profileId: String, forceRebuild: Boolean = false): LearningPathResponse {
+        val profile = storage.getProfile(profileId)
+            ?: throw IllegalArgumentException("Profile not found: $profileId")
+        val existing = storage.getPath(profileId)
+        if (existing != null && !forceRebuild) {
+            return LearningPathResponse(existing, computeProgress(existing))
+        }
+        val rebuilt = buildLearningPath(
+            profile = profile,
+            previousPath = existing,
+            changeNote = if (existing == null) "Initial learning path generated from gap analysis." else "Learning path regenerated from updated profile and gaps."
+        )
+        storage.savePath(rebuilt)
+        return LearningPathResponse(rebuilt, computeProgress(rebuilt))
+    }
+
+    fun updateStepStatus(profileId: String, stepId: String, status: StepStatus): LearningPathResponse {
+        val existing = storage.getPath(profileId)
+            ?: generateOrGetPath(profileId).path
+
+        var found = false
+        var targetName = ""
+        val updatedSteps = existing.steps.map { step ->
+            if (step.id == stepId) {
+                found = true
+                targetName = step.skillName
+                step.copy(status = status)
+            } else {
+                step
+            }
+        }
+        if (!found) {
+            throw IllegalArgumentException("Step not found: $stepId")
+        }
+
+        val note = "Step '$targetName' marked as ${status.name}."
+        val updatedPath = existing.copy(
+            steps = updatedSteps,
+            changeLog = (existing.changeLog + note).takeLast(10),
+            updatedAt = Instant.now().toString()
+        )
+        storage.savePath(updatedPath)
+        return LearningPathResponse(updatedPath, computeProgress(updatedPath))
+    }
+
+    fun replanPath(profileId: String, request: PathReplanRequest): LearningPathResponse {
+        val profile = storage.getProfile(profileId)
+            ?: throw IllegalArgumentException("Profile not found: $profileId")
+        val existingPath = storage.getPath(profileId)
+
+        val changes = mutableListOf<String>()
+        var updatedProfile = profile
+
+        if (request.newGoal != null) {
+            val newGoal = LearningGoal(
+                title = request.newGoal.title.trim().ifEmpty { profile.goal.title },
+                type = request.newGoal.type,
+                targetSkillIds = request.newGoal.targetSkillIds.filter { skillGraph.findById(it) != null }.distinct(),
+                customSkills = request.newGoal.customSkills.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            )
+            updatedProfile = updatedProfile.copy(goal = newGoal)
+            changes.add("Goal updated to '${newGoal.title}'")
+        }
+
+        if (request.markKnownSkillIds.isNotEmpty()) {
+            val current = updatedProfile.currentSkills.toMutableList()
+            val addedNames = mutableListOf<String>()
+            request.markKnownSkillIds.distinct().forEach { id ->
+                val node = skillGraph.findById(id) ?: return@forEach
+                if (current.none { it.skillId == id || it.name.equals(node.name, ignoreCase = true) }) {
+                    current.add(UserSkill(skillId = node.id, name = node.name, level = SkillLevel.INTERMEDIATE))
+                    addedNames.add(node.name)
+                }
+            }
+            if (addedNames.isNotEmpty()) {
+                updatedProfile = updatedProfile.copy(currentSkills = current)
+                changes.add("Marked known: ${addedNames.joinToString(", ")}")
+            }
+        }
+
+        if (request.addCustomSkills.isNotEmpty()) {
+            val added = updatedProfile.addedGapSkills.toMutableList()
+            request.addCustomSkills.map { it.trim() }.filter { it.isNotEmpty() }.forEach { name ->
+                if (added.none { it.equals(name, ignoreCase = true) }) {
+                    added.add(name)
+                }
+            }
+            updatedProfile = updatedProfile.copy(addedGapSkills = added)
+            changes.add("Added skills: ${request.addCustomSkills.joinToString(", ")}")
+        }
+
+        if (request.removeStepIds.isNotEmpty() && existingPath != null) {
+            val excluded = updatedProfile.excludedGapKeys.toMutableSet()
+            val removedNames = mutableListOf<String>()
+            existingPath.steps.filter { it.id in request.removeStepIds }.forEach { step ->
+                val key = step.skillId?.let { "id:$it" } ?: "custom:${step.skillName.lowercase()}"
+                excluded.add(key)
+                removedNames.add(step.skillName)
+            }
+            if (removedNames.isNotEmpty()) {
+                updatedProfile = updatedProfile.copy(excludedGapKeys = excluded.toList())
+                changes.add("Removed steps: ${removedNames.joinToString(", ")}")
+            }
+        }
+
+        updatedProfile = updatedProfile.copy(updatedAt = Instant.now().toString())
+        storage.saveProfile(updatedProfile)
+
+        val changeSummary = if (changes.isEmpty()) {
+            "Path replanned."
+        } else {
+            "Path replanned: ${changes.joinToString("; ")}."
+        }
+        val newPath = buildLearningPath(updatedProfile, existingPath, changeSummary)
+        storage.savePath(newPath)
+        return LearningPathResponse(newPath, computeProgress(newPath))
+    }
+
+    private fun computeGaps(profile: UserProfile): GapAnalysisResult {
+        val knownIds = profile.currentSkills.mapNotNull { it.skillId }.toSet()
+        val knownNamesLower = profile.currentSkills.map { it.name.trim().lowercase() }.toSet()
+        val excludedSet = profile.excludedGapKeys.toSet()
+
+        val gapSkills = mutableListOf<GapSkill>()
+        val seenKeys = mutableSetOf<String>()
+
+        fun addGraphSkillIfMissing(node: SkillNode, reason: String) {
+            val key = "id:${node.id}"
+            if (node.id in knownIds || node.name.lowercase() in knownNamesLower) return
+            if (!seenKeys.add(key)) return
+            val parentName = node.parentId?.let { skillGraph.findById(it)?.name }
+            gapSkills.add(
+                GapSkill(
+                    key = key,
+                    skillId = node.id,
+                    name = node.name,
+                    parentId = node.parentId,
+                    parentName = parentName,
+                    reason = reason,
+                    isCustom = false,
+                    excluded = key in excludedSet
+                )
+            )
+        }
+
+        // Traverse ancestors first so prerequisites appear naturally before target skills
+        for (targetId in profile.goal.targetSkillIds) {
+            val targetNode = skillGraph.findById(targetId) ?: continue
+            val ancestors = skillGraph.ancestorsOf(targetId)
+            for (ancestor in ancestors) {
+                addGraphSkillIfMissing(
+                    ancestor,
+                    "Prerequisite for ${targetNode.name}"
+                )
+            }
+            addGraphSkillIfMissing(
+                targetNode,
+                "Required for goal '${profile.goal.title}'"
+            )
+        }
+
+        // Goal custom skills + manually added gap skills
+        val combinedCustom = (profile.goal.customSkills + profile.addedGapSkills)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+        for (customName in combinedCustom) {
+            val matchedNode = skillGraph.findByName(customName)
+            if (matchedNode != null) {
+                skillGraph.ancestorsOf(matchedNode.id).forEach { ancestor ->
+                    addGraphSkillIfMissing(ancestor, "Prerequisite for ${matchedNode.name}")
+                }
+                addGraphSkillIfMissing(matchedNode, "Added to gap analysis")
+            } else {
+                val key = "custom:${customName.lowercase()}"
+                if (customName.lowercase() in knownNamesLower) continue
+                if (!seenKeys.add(key)) continue
+                gapSkills.add(
+                    GapSkill(
+                        key = key,
+                        skillId = null,
+                        name = customName,
+                        parentId = null,
+                        parentName = null,
+                        reason = "Custom skill for goal '${profile.goal.title}'",
+                        isCustom = true,
+                        excluded = key in excludedSet
+                    )
+                )
+            }
+        }
+
+        return GapAnalysisResult(
+            profileId = profile.id,
+            goalTitle = profile.goal.title,
+            goalType = profile.goal.type,
+            knownSkills = profile.currentSkills.map { "${it.name} (${it.level.name.lowercase()})" },
+            missingSkills = gapSkills,
+            excludedGapKeys = profile.excludedGapKeys,
+            addedGapSkills = profile.addedGapSkills
+        )
+    }
+
+    private fun buildLearningPath(
+        profile: UserProfile,
+        previousPath: LearningPath?,
+        changeNote: String
+    ): LearningPath {
+        val gapResult = computeGaps(profile)
+        val activeGaps = gapResult.missingSkills.filter { !it.excluded }
+
+        // Topological sort: graph nodes ordered by depth (roots first), then custom skills
+        val sortedGaps = activeGaps.sortedWith(
+            compareBy<GapSkill>(
+                { it.isCustom },
+                { it.skillId?.let { id -> skillGraph.ancestorsOf(id).size } ?: 99 },
+                { it.name.lowercase() }
+            )
+        )
+
+        val previousStatusByKey = previousPath?.steps?.associate { step ->
+            val key = step.skillId?.let { "id:$it" } ?: "custom:${step.skillName.lowercase()}"
+            key to step.status
+        } ?: emptyMap()
+
+        val steps = sortedGaps.mapIndexed { index, gap ->
+            val prereqs = gap.skillId?.let { id ->
+                skillGraph.ancestorsOf(id).map { it.name }
+            } ?: emptyList()
+            val isFoundation = gap.parentId == null && !gap.isCustom
+            LearningStep(
+                id = gap.key.replace(":", "-"),
+                order = index + 1,
+                skillId = gap.skillId,
+                skillName = gap.name,
+                prerequisiteNames = prereqs,
+                targetLevel = if (isFoundation) SkillLevel.INTERMEDIATE else SkillLevel.ADVANCED,
+                estimatedHours = if (isFoundation) 12 else 8,
+                milestoneNote = if (prereqs.isNotEmpty()) {
+                    "Build on ${prereqs.last()} and complete a small hands-on exercise in ${gap.name}."
+                } else {
+                    "Learn core concepts of ${gap.name} and build a focused mini-project."
+                },
+                status = previousStatusByKey[gap.key] ?: StepStatus.PENDING,
+                isCustom = gap.isCustom
+            )
+        }
+
+        val previousLog = previousPath?.changeLog ?: emptyList()
+        return LearningPath(
+            profileId = profile.id,
+            goalTitle = profile.goal.title,
+            steps = steps,
+            changeLog = (previousLog + changeNote).takeLast(10),
+            updatedAt = Instant.now().toString()
+        )
+    }
+
+    private fun computeProgress(path: LearningPath): ProgressSummary {
+        val total = path.steps.size
+        val completed = path.steps.count { it.status == StepStatus.DONE }
+        val skipped = path.steps.count { it.status == StepStatus.SKIPPED }
+        val remaining = path.steps.count { it.status == StepStatus.PENDING || it.status == StepStatus.IN_PROGRESS }
+        val effectiveTotal = (total - skipped).coerceAtLeast(0)
+        val percent = if (effectiveTotal == 0) 100 else ((completed * 100) / effectiveTotal).coerceIn(0, 100)
+        val nextStep = path.steps.firstOrNull { it.status == StepStatus.IN_PROGRESS }
+            ?: path.steps.firstOrNull { it.status == StepStatus.PENDING }
+        val isCompleted = total > 0 && remaining == 0
+
+        val impactNote = buildString {
+            append(path.changeLog.lastOrNull() ?: "Path ready.")
+            if (isCompleted) {
+                append(" All active steps are complete!")
+            } else if (nextStep != null) {
+                append(" Next up: Step ${nextStep.order} (${nextStep.skillName}).")
+            }
+        }
+
+        return ProgressSummary(
+            profileId = path.profileId,
+            totalSteps = total,
+            completedSteps = completed,
+            skippedSteps = skipped,
+            remainingSteps = remaining,
+            completionPercent = percent,
+            nextStep = nextStep,
+            isCompleted = isCompleted,
+            changeImpactNote = impactNote
+        )
+    }
+}
