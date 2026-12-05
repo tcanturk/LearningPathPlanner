@@ -28,6 +28,8 @@ class SkillGraphRepository(
 
     fun findByName(name: String): SkillNode? = byNameLower[name.trim().lowercase()]
 
+    fun childrenOf(skillId: Int): List<SkillNode> = childrenByParent[skillId].orEmpty()
+
     /**
      * Returns ancestors from top-most root down to immediate parent (excluding [skillId] itself).
      */

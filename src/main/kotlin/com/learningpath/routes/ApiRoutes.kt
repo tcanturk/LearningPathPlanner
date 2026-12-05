@@ -83,7 +83,7 @@ fun Application.configureRouting(
                 val id = call.parameters["id"] ?: return@patch call.respond(HttpStatusCode.BadRequest, ApiError("Missing id"))
                 val stepId = call.parameters["stepId"] ?: return@patch call.respond(HttpStatusCode.BadRequest, ApiError("Missing stepId"))
                 val req = call.receive<StepStatusUpdateRequest>()
-                call.respond(service.updateStepStatus(id, stepId, req.status))
+                call.respond(service.updateStepStatus(id, stepId, req.status, req.completedSubTopics))
             }
 
             post("/profiles/{id}/path/replan") {
@@ -100,6 +100,26 @@ fun Application.configureRouting(
                 val path = service.generateOrGetPath(req.profileId)
                 val recommendation = agentService.recommend(profile, gaps, path, req.focusQuestion)
                 call.respond(recommendation)
+            }
+
+            post("/agent/extract-skills") {
+                val req = call.receive<SkillExtractRequest>()
+                val catalog = service.listSkills().map { SkillNode(it.id, it.name, it.parentId) }
+                call.respond(agentService.extractSkillsFromSource(req, catalog))
+            }
+
+            post("/agent/tutor/{profileId}/{stepId}") {
+                val profileId = call.parameters["profileId"]
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing profileId"))
+                val stepId = call.parameters["stepId"]
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing stepId"))
+                val profile = service.getProfile(profileId)
+                    ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
+                val path = service.generateOrGetPath(profileId).path
+                val step = path.steps.firstOrNull { it.id == stepId }
+                    ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
+                val req = runCatching { call.receive<TopicBreakdownRequest>() }.getOrDefault(TopicBreakdownRequest())
+                call.respond(agentService.explainSkillTopics(profile, step, req.focusTopic))
             }
         }
     }

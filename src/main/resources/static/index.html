@@ -52,6 +52,15 @@
       </label>
 
       <div class="subpanel">
+        <h3>Extract Skills from CV or Website (DeepSeek + Fallback)</h3>
+        <textarea id="cvTextInput" rows="2" placeholder="Paste CV / bio text (e.g. 3 years JavaScript, React.js, SQL, Docker)..."></textarea>
+        <div class="inline-controls">
+          <input type="text" id="websiteUrlInput" placeholder="Optional website URL (https://...)" />
+          <button id="extractSkillsBtn" class="btn btn-secondary" type="button">Extract Skills</button>
+        </div>
+      </div>
+
+      <div class="subpanel">
         <h3>Current Skills</h3>
         <div class="inline-controls">
           <select id="currentSkillSelect"></select>
@@ -128,6 +137,8 @@
       </div>
 
       <div id="stepsList" class="steps-list"></div>
+
+      <div id="tutorPanel" class="tutor-panel hidden"></div>
 
       <details class="changelog-details">
         <summary>Path Change Log</summary>

@@ -111,7 +111,12 @@ class LearningPathService(
         return LearningPathResponse(rebuilt, computeProgress(rebuilt))
     }
 
-    fun updateStepStatus(profileId: String, stepId: String, status: StepStatus): LearningPathResponse {
+    fun updateStepStatus(
+        profileId: String,
+        stepId: String,
+        status: StepStatus,
+        completedSubTopics: List<String>? = null
+    ): LearningPathResponse {
         val existing = storage.getPath(profileId)
             ?: generateOrGetPath(profileId).path
 
@@ -121,7 +126,10 @@ class LearningPathService(
             if (step.id == stepId) {
                 found = true
                 targetName = step.skillName
-                step.copy(status = status)
+                step.copy(
+                    status = status,
+                    completedSubTopics = completedSubTopics ?: step.completedSubTopics
+                )
             } else {
                 step
             }
@@ -226,6 +234,7 @@ class LearningPathService(
             if (node.id in knownIds || node.name.lowercase() in knownNamesLower) return
             if (!seenKeys.add(key)) return
             val parentName = node.parentId?.let { skillGraph.findById(it)?.name }
+            val (similarity, simReason) = computeSimilarity(node, profile.currentSkills)
             gapSkills.add(
                 GapSkill(
                     key = key,
@@ -234,6 +243,8 @@ class LearningPathService(
                     parentId = node.parentId,
                     parentName = parentName,
                     reason = reason,
+                    similarityScore = similarity,
+                    similarityReason = simReason,
                     isCustom = false,
                     excluded = key in excludedSet
                 )
@@ -273,6 +284,7 @@ class LearningPathService(
                 val key = "custom:${customName.lowercase()}"
                 if (customName.lowercase() in knownNamesLower) continue
                 if (!seenKeys.add(key)) continue
+                val (similarity, simReason) = computeSimilarity(null, profile.currentSkills)
                 gapSkills.add(
                     GapSkill(
                         key = key,
@@ -281,6 +293,8 @@ class LearningPathService(
                         parentId = null,
                         parentName = null,
                         reason = "Custom skill for goal '${profile.goal.title}'",
+                        similarityScore = similarity,
+                        similarityReason = simReason,
                         isCustom = true,
                         excluded = key in excludedSet
                     )
@@ -316,9 +330,8 @@ class LearningPathService(
             )
         )
 
-        val previousStatusByKey = previousPath?.steps?.associate { step ->
-            val key = step.skillId?.let { "id:$it" } ?: "custom:${step.skillName.lowercase()}"
-            key to step.status
+        val previousStepByKey = previousPath?.steps?.associateBy { step ->
+            step.skillId?.let { "id:$it" } ?: "custom:${step.skillName.lowercase()}"
         } ?: emptyMap()
 
         val steps = sortedGaps.mapIndexed { index, gap ->
@@ -326,6 +339,7 @@ class LearningPathService(
                 skillGraph.ancestorsOf(id).map { it.name }
             } ?: emptyList()
             val isFoundation = gap.parentId == null && !gap.isCustom
+            val previous = previousStepByKey[gap.key]
             LearningStep(
                 id = gap.key.replace(":", "-"),
                 order = index + 1,
@@ -334,12 +348,9 @@ class LearningPathService(
                 prerequisiteNames = prereqs,
                 targetLevel = if (isFoundation) SkillLevel.INTERMEDIATE else SkillLevel.ADVANCED,
                 estimatedHours = if (isFoundation) 12 else 8,
-                milestoneNote = if (prereqs.isNotEmpty()) {
-                    "Build on ${prereqs.last()} and complete a small hands-on exercise in ${gap.name}."
-                } else {
-                    "Learn core concepts of ${gap.name} and build a focused mini-project."
-                },
-                status = previousStatusByKey[gap.key] ?: StepStatus.PENDING,
+                milestoneNote = "Readiness ${(gap.similarityScore * 100).toInt()}% — ${gap.similarityReason}",
+                status = previous?.status ?: StepStatus.PENDING,
+                completedSubTopics = previous?.completedSubTopics ?: emptyList(),
                 isCustom = gap.isCustom
             )
         }
@@ -386,4 +397,61 @@ class LearningPathService(
             changeImpactNote = impactNote
         )
     }
+
+    private fun computeSimilarity(node: SkillNode?, currentSkills: List<UserSkill>): Pair<Double, String> {
+        if (currentSkills.isEmpty()) {
+            return 0.10 to "No prior skills recorded yet"
+        }
+
+        if (node == null) {
+            val score = if (currentSkills.size >= 2) 0.25 else 0.15
+            return score to "Transferable baseline from ${currentSkills.size} existing skill(s)"
+        }
+
+        val levelBonus = { skill: UserSkill ->
+            when (skill.level) {
+                SkillLevel.BEGINNER -> 0.05
+                SkillLevel.INTERMEDIATE -> 0.12
+                SkillLevel.ADVANCED -> 0.20
+            }
+        }
+
+        val knownById = currentSkills.mapNotNull { s -> s.skillId?.let { it to s } }.toMap()
+
+        // 1. Direct parent known (e.g. knows JavaScript -> learning Node.js)
+        node.parentId?.let { parentId ->
+            knownById[parentId]?.let { parentSkill ->
+                val score = (0.65 + levelBonus(parentSkill)).coerceIn(0.0, 1.0)
+                return round2(score) to "Strong match: knows parent ${parentSkill.name} (${parentSkill.level.name.lowercase()})"
+            }
+        }
+
+        // 2. Direct child known (e.g. knows PostgreSQL -> formalizing SQL)
+        skillGraph.childrenOf(node.id).firstNotNullOfOrNull { child -> knownById[child.id] }?.let { childSkill ->
+            val score = (0.70 + levelBonus(childSkill)).coerceIn(0.0, 1.0)
+            return round2(score) to "Strong match: already uses child skill ${childSkill.name}"
+        }
+
+        // 3. Sibling known (shares same non-null parent, e.g. knows MySQL -> learning PostgreSQL)
+        if (node.parentId != null) {
+            skillGraph.childrenOf(node.parentId).firstNotNullOfOrNull { sibling ->
+                if (sibling.id != node.id) knownById[sibling.id] else null
+            }?.let { siblingSkill ->
+                val score = (0.55 + levelBonus(siblingSkill)).coerceIn(0.0, 1.0)
+                return round2(score) to "Related sibling: knows ${siblingSkill.name}"
+            }
+        }
+
+        // 4. Transitive ancestor known (e.g. knows JavaScript -> learning Next.js via Node.js)
+        val ancestorIds = skillGraph.ancestorsOf(node.id).map { it.id }.toSet()
+        knownById.entries.firstOrNull { it.key in ancestorIds }?.value?.let { ancestorSkill ->
+            val score = (0.45 + levelBonus(ancestorSkill)).coerceIn(0.0, 1.0)
+            return round2(score) to "Foundational ancestor: knows ${ancestorSkill.name}"
+        }
+
+        val baseline = if (currentSkills.size >= 3) 0.25 else 0.15
+        return baseline to "New domain relative to current profile"
+    }
+
+    private fun round2(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0
 }

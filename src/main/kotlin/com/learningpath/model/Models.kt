@@ -102,6 +102,8 @@ data class GapSkill(
     val parentId: Int? = null,
     val parentName: String? = null,
     val reason: String,
+    val similarityScore: Double = 0.0,
+    val similarityReason: String = "",
     val isCustom: Boolean = false,
     val excluded: Boolean = false
 )
@@ -135,6 +137,7 @@ data class LearningStep(
     val estimatedHours: Int = 8,
     val milestoneNote: String = "",
     val status: StepStatus = StepStatus.PENDING,
+    val completedSubTopics: List<String> = emptyList(),
     val isCustom: Boolean = false
 )
 
@@ -168,7 +171,8 @@ data class LearningPathResponse(
 
 @Serializable
 data class StepStatusUpdateRequest(
-    val status: StepStatus
+    val status: StepStatus,
+    val completedSubTopics: List<String>? = null
 )
 
 @Serializable
@@ -199,6 +203,45 @@ data class AgentPlanResponse(
     val model: String,
     val summary: String,
     val advice: List<AgentStepAdvice>,
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
+data class SkillExtractRequest(
+    val cvText: String = "",
+    val websiteUrl: String? = null
+)
+
+@Serializable
+data class ExtractedProfileDraft(
+    val source: String,
+    val experienceSummary: String,
+    val skills: List<UserSkillInput>,
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
+data class TopicBreakdownRequest(
+    val focusTopic: String? = null
+)
+
+@Serializable
+data class SubTopicLesson(
+    val title: String,
+    val explanation: String,
+    val example: String,
+    val practiceTask: String
+)
+
+@Serializable
+data class TopicBreakdownResponse(
+    val source: String,
+    val model: String,
+    val skillName: String,
+    val summary: String,
+    val subTopics: List<SubTopicLesson>,
     val fallbackUsed: Boolean,
     val fallbackReason: String? = null
 )

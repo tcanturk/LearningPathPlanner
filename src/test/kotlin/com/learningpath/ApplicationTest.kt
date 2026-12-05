@@ -71,6 +71,13 @@ class ApplicationTest {
         assertTrue("PostgreSQL" in gapNames)
         assertFalse("JavaScript" in gapNames)
 
+        // Verify 0.0-1.0 similarity scoring: Node.js (child of known JavaScript) > SQL (unrelated)
+        val nodeGap = gaps.missingSkills.first { it.name == "Node.js" }
+        val sqlGap = gaps.missingSkills.first { it.name == "SQL" }
+        assertTrue(nodeGap.similarityScore in 0.0..1.0)
+        assertTrue(sqlGap.similarityScore in 0.0..1.0)
+        assertTrue(nodeGap.similarityScore > sqlGap.similarityScore)
+
         // Add custom skill & remove SQL
         val adjustRes = client.post("/api/profiles/${profile.id}/gaps/adjust") {
             contentType(ContentType.Application.Json)
@@ -92,11 +99,15 @@ class ApplicationTest {
         val firstStep = pathResp.path.steps.first()
         val patchRes = client.patch("/api/profiles/${profile.id}/path/steps/${firstStep.id}") {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(StepStatusUpdateRequest(StepStatus.DONE)))
+            setBody(json.encodeToString(StepStatusUpdateRequest(
+                status = StepStatus.DONE,
+                completedSubTopics = listOf("Core Concepts")
+            )))
         }
         assertEquals(HttpStatusCode.OK, patchRes.status)
         val afterPatch = json.decodeFromString<LearningPathResponse>(patchRes.bodyAsText())
         assertEquals(1, afterPatch.progress.completedSteps)
+        assertEquals(listOf("Core Concepts"), afterPatch.path.steps.first { it.id == firstStep.id }.completedSubTopics)
         assertNotNull(afterPatch.progress.nextStep)
         assertNotEquals(firstStep.id, afterPatch.progress.nextStep?.id)
 
@@ -208,5 +219,67 @@ class ApplicationTest {
         assertEquals("fallback", plan.source)
         assertTrue(plan.fallbackUsed)
         assertTrue(plan.advice.isNotEmpty())
+    }
+
+    @Test
+    fun `cv skill extraction and tutor topic breakdown support deepseek and fallback`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val mockEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "choices": [
+                        {
+                          "message": {
+                            "role": "assistant",
+                            "content": "{\"experienceSummary\":\"Backend dev\",\"skills\":[{\"name\":\"Python\",\"level\":\"ADVANCED\",\"yearsExperience\":3.0}]}"
+                          }
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val storage = ProfileStorageRepository(storageFile = null)
+        val agentWithKey = DeepSeekAgentService(apiKeyProvider = { "test-key" }, engine = mockEngine)
+        application {
+            module(storageRepository = storage, agentService = agentWithKey)
+        }
+
+        // DeepSeek CV extraction
+        val extractRes = client.post("/api/agent/extract-skills") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(SkillExtractRequest(cvText = "3 years Python developer")))
+        }
+        assertEquals(HttpStatusCode.OK, extractRes.status)
+        val extracted = json.decodeFromString<ExtractedProfileDraft>(extractRes.bodyAsText())
+        assertEquals("deepseek", extracted.source)
+        assertFalse(extracted.fallbackUsed)
+        assertEquals("Python", extracted.skills.first().name)
+        assertEquals(75, extracted.skills.first().skillId)
+
+        // Create profile & trigger tutor fallback (mockEngine returns extraction JSON, so tutor JSON parse falls back cleanly)
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Deniz",
+                goal = LearningGoalInput(title = "Cloud", targetSkillIds = listOf(13))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+        val pathRes = client.get("/api/profiles/${profile.id}/path")
+        val stepId = json.decodeFromString<LearningPathResponse>(pathRes.bodyAsText()).path.steps.first().id
+
+        val tutorRes = client.post("/api/agent/tutor/${profile.id}/$stepId") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Containers")))
+        }
+        assertEquals(HttpStatusCode.OK, tutorRes.status)
+        val tutor = json.decodeFromString<TopicBreakdownResponse>(tutorRes.bodyAsText())
+        assertTrue(tutor.fallbackUsed)
+        assertEquals(4, tutor.subTopics.size)
     }
 }

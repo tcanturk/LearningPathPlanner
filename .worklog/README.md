@@ -43,8 +43,20 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Choice:** Single-deployable Kotlin + Ktor (Netty) REST service that serves a clean vanilla HTML/CSS/JS Web UI from `resources/static`, using Ktor CIO client for DeepSeek API calls.
 - **Why:** Keeps the entire solution idiomatic to Kotlin/Ktor with zero frontend build toolchain overhead, while delivering an interactive visual demo of the skill graph, learning path, and AI agent responses. Trade-off: vanilla JS UI instead of a component framework, which is simpler to maintain for a 5-day build.
 - **Agent's role:** Asked the agent to establish `AGENTS.md`, log `D1` here, and scaffold the Kotlin + Ktor Gradle project.
-- **Commits:** *(tagged `Decision: D1`)*
+- **Commits:** `58cb8b2`, `63a7528` (tagged `Decision: D1`)
 - **Looking back:** Clean, self-contained architecture that lets us focus on domain logic and Ktor idioms.
+
+### D2. Formalize standards, requirements, project skills, and Static vs. DeepSeek split
+
+- **When:** day 2
+- **Area:** architecture, tooling, testing, agent setup
+- **Context:** After Day 1's initial scaffold, we needed clear requirements, coding/testing standards, project-local agent skills, and a sharp boundary between deterministic graph logic and DeepSeek personalization.
+- **Options considered:** (1) Keep adding ad-hoc features to the Day 1 prototype; (2) Establish `docs/REQUIREMENTS.md`, `.agents/rules/`, `.agents/skills/`, and separate static roadmap/0–1 gap scoring from DeepSeek CV/URL extraction, topic breakdown/tutoring, and context-aware coaching.
+- **Choice:** Option 2 — deterministic core for `skills.json` traversal, 0.0–1.0 similarity scoring, topological skeleton, and progress state; DeepSeek for CV/URL skill extraction, sub-topic breakdown/tutoring, and pre-seeded coaching (all with deterministic fallbacks).
+- **Why:** Prevents LLM hallucinations on skill IDs/prerequisites, keeps the service fast and reliable offline, and makes agentic engineering practices explicit in the repo.
+- **Agent's role:** User steered the 5-stage Static vs. DeepSeek design, enforced explicit commit approval, and reviewed the plan before execution.
+- **Commits:** *(tagged `Decision: D2`)*
+- **Looking back:** Starting with explicit requirements and `.agents/` skills makes Day 2+ implementation much cleaner and easier to verify.
 
 ## Anything else
 

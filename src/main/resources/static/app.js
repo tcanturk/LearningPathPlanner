@@ -135,9 +135,10 @@ function renderGaps(gaps) {
     <div class="gap-item ${g.excluded ? "excluded" : ""}">
       <div>
         <strong>${g.name}</strong>
+        <span class="badge">Similarity: ${Number(g.similarityScore || 0).toFixed(2)}</span>
         ${g.parentName ? `<span class="badge">Parent: ${g.parentName}</span>` : ""}
         ${g.isCustom ? `<span class="badge badge-accent">Custom</span>` : ""}
-        <div class="muted">${g.reason}</div>
+        <div class="muted">${g.reason}${g.similarityReason ? ` · ${g.similarityReason}` : ""}</div>
       </div>
       <div>
         ${g.excluded
@@ -186,6 +187,7 @@ function renderPath(pathResp) {
           <div class="muted">${step.milestoneNote}</div>
         </div>
         <div class="step-actions">
+          <button class="btn btn-secondary btn-sm" onclick="openTutor('${step.id}')">Learn Sub-topics (AI Tutor)</button>
           <button class="btn btn-secondary btn-sm" onclick="setStepStatus('${step.id}', 'IN_PROGRESS')">In Progress</button>
           <button class="btn btn-primary btn-sm" onclick="setStepStatus('${step.id}', 'DONE')">Done</button>
           <button class="btn btn-ghost btn-sm" onclick="setStepStatus('${step.id}', 'SKIPPED')">Skip</button>
@@ -199,15 +201,64 @@ function renderPath(pathResp) {
   logList.innerHTML = (path.changeLog || []).slice().reverse().map(entry => `<li>${entry}</li>`).join("");
 }
 
-window.setStepStatus = async (stepId, status) => {
+window.setStepStatus = async (stepId, status, completedSubTopics = null) => {
   if (!state.activeProfileId) return;
+  const body = { status };
+  if (completedSubTopics !== null) body.completedSubTopics = completedSubTopics;
   const updated = await api(`/api/profiles/${state.activeProfileId}/path/steps/${stepId}`, {
     method: "PATCH",
-    body: JSON.stringify({ status })
+    body: JSON.stringify(body)
   });
   state.currentPathResponse = updated;
   renderPath(updated);
   showToast(`Step updated to ${status}`);
+};
+
+window.openTutor = async (stepId) => {
+  if (!state.activeProfileId) return;
+  const panel = document.getElementById("tutorPanel");
+  panel.classList.remove("hidden");
+  panel.innerHTML = `<p class="muted">Generating AI Tutor sub-topic breakdown...</p>`;
+  try {
+    const resp = await api(`/api/agent/tutor/${state.activeProfileId}/${stepId}`, {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    const step = state.currentPathResponse.path.steps.find(s => s.id === stepId);
+    const doneSet = new Set(step?.completedSubTopics || []);
+    panel.innerHTML = `
+      <div class="card-header">
+        <h3>AI Tutor: ${resp.skillName} (${resp.source})</h3>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tutorPanel').classList.add('hidden')">Close</button>
+      </div>
+      <p>${resp.summary}</p>
+      <div class="advice-grid">
+        ${resp.subTopics.map((st, idx) => `
+          <div class="subtopic-card">
+            <label>
+              <input type="checkbox" ${doneSet.has(st.title) ? "checked" : ""}
+                onchange="toggleSubTopic('${stepId}', '${st.title.replace(/'/g, "\\'")}', this.checked)" />
+              ${idx + 1}. ${st.title}
+            </label>
+            <p>${st.explanation}</p>
+            <p class="muted"><strong>Example:</strong> ${st.example}</p>
+            <p class="muted"><strong>Practice:</strong> ${st.practiceTask}</p>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } catch (err) {
+    panel.innerHTML = `<p class="muted">Tutor error: ${err.message}</p>`;
+  }
+};
+
+window.toggleSubTopic = async (stepId, title, checked) => {
+  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+  if (!step) return;
+  const set = new Set(step.completedSubTopics || []);
+  if (checked) set.add(title); else set.delete(title);
+  const nextStatus = set.size > 0 && step.status === "PENDING" ? "IN_PROGRESS" : step.status;
+  await window.setStepStatus(stepId, nextStatus, Array.from(set));
 };
 
 function bindEvents() {
@@ -296,6 +347,32 @@ function bindEvents() {
     state.draftTargetSkillIds = [next, pg, docker].filter(Boolean).map(s => s.id);
     renderDraftChips();
     showToast("Sample profile loaded — click 'Save Profile & Analyze'");
+  });
+
+  document.getElementById("extractSkillsBtn").addEventListener("click", async () => {
+    const cvText = document.getElementById("cvTextInput").value.trim();
+    const websiteUrl = document.getElementById("websiteUrlInput").value.trim() || null;
+    if (!cvText && !websiteUrl) {
+      return showToast("Paste CV text or enter a website URL first");
+    }
+    try {
+      const draft = await api("/api/agent/extract-skills", {
+        method: "POST",
+        body: JSON.stringify({ cvText, websiteUrl })
+      });
+      if (draft.experienceSummary) {
+        document.getElementById("experienceSummary").value = draft.experienceSummary;
+      }
+      draft.skills.forEach(s => {
+        if (!state.draftCurrentSkills.some(x => x.name.toLowerCase() === s.name.toLowerCase())) {
+          state.draftCurrentSkills.push(s);
+        }
+      });
+      renderDraftChips();
+      showToast(`Extracted ${draft.skills.length} skill(s) via ${draft.source}`);
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   document.getElementById("addGapSkillBtn").addEventListener("click", async () => {
