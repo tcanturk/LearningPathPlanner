@@ -55,8 +55,20 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Choice:** Option 2 — deterministic core for `skills.json` traversal, 0.0–1.0 similarity scoring, topological skeleton, and progress state; DeepSeek for CV/URL skill extraction, sub-topic breakdown/tutoring, and pre-seeded coaching (all with deterministic fallbacks).
 - **Why:** Prevents LLM hallucinations on skill IDs/prerequisites, keeps the service fast and reliable offline, and makes agentic engineering practices explicit in the repo.
 - **Agent's role:** User steered the 5-stage Static vs. DeepSeek design, enforced explicit commit approval, and reviewed the plan before execution.
-- **Commits:** *(tagged `Decision: D2`)*
+- **Commits:** `a6d796b`, `b4a0a10`, `dfe0a70`, `0d18957`, `3c2b180`, `b0c827f` (tagged `Decision: D2`)
 - **Looking back:** Starting with explicit requirements and `.agents/` skills makes Day 2+ implementation much cleaner and easier to verify.
+
+### D3. Pluggable LlmProvider abstraction and resilient fallback matrix
+
+- **When:** day 3
+- **Area:** architecture, agent setup
+- **Context:** We wanted the LLM layer to be swappable (DeepSeek by default, but easy to switch to OpenAI/Groq/Ollama or another REST provider) and guaranteed to fall back cleanly when unconfigured or failing.
+- **Options considered:** (1) Keep DeepSeek hardcoded inside `DeepSeekAgentService`; (2) Introduce an `LlmProvider` interface with an `OpenAiCompatibleLlmProvider` REST adapter and document explicit fallbacks for all 3 AI features.
+- **Choice:** Option 2 — `LlmProvider` interface + `OpenAiCompatibleLlmProvider` configured via env vars (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, with `DEEPSEEK_*` defaults), plus deterministic fallbacks for CV/PDF extraction, AI Tutor, and AI Coach.
+- **Why:** Decouples prompt/JSON/fallback logic from vendor HTTP details and guarantees offline usability. Trade-off: adds one small abstraction layer and Apache PDFBox for `.pdf` text extraction.
+- **Agent's role:** Designed `docs/LLM_ARCHITECTURE.md` and the fallback matrix with user review before implementation.
+- **Commits:** *(tagged `Decision: D3`)*
+- **Looking back:** Clean separation that makes swapping models or testing failures with `MockEngine` trivial.
 
 ## Anything else
 
