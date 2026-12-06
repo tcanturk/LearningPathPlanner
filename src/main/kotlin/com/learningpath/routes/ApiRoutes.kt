@@ -4,6 +4,7 @@ import com.learningpath.agent.DeepSeekAgentService
 import com.learningpath.model.*
 import com.learningpath.service.LearningPathService
 import io.ktor.http.*
+import io.ktor.http.content.*
 import io.ktor.server.application.*
 import io.ktor.server.http.content.*
 import io.ktor.server.request.*
@@ -92,6 +93,10 @@ fun Application.configureRouting(
                 call.respond(service.replanPath(id, req))
             }
 
+            get("/agent/status") {
+                call.respond(agentService.status())
+            }
+
             post("/agent/recommend") {
                 val req = call.receive<AgentRecommendRequest>()
                 val profile = service.getProfile(req.profileId)
@@ -106,6 +111,52 @@ fun Application.configureRouting(
                 val req = call.receive<SkillExtractRequest>()
                 val catalog = service.listSkills().map { SkillNode(it.id, it.name, it.parentId) }
                 call.respond(agentService.extractSkillsFromSource(req, catalog))
+            }
+
+            post("/agent/extract-cv") {
+                val multipart = call.receiveMultipart()
+                var fileName = ""
+                var fileBytes: ByteArray? = null
+                multipart.forEachPart { part ->
+                    if (part is PartData.FileItem) {
+                        fileName = part.originalFileName.orEmpty().lowercase()
+                        fileBytes = part.streamProvider().readBytes()
+                    }
+                    part.dispose()
+                }
+                val bytes = fileBytes ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing CV file"))
+                val text = if (fileName.endsWith(".pdf")) {
+                    runCatching { agentService.extractTextFromPdf(bytes) }
+                        .getOrElse { return@post call.respond(HttpStatusCode.BadRequest, ApiError("Could not read PDF file")) }
+                } else {
+                    bytes.toString(Charsets.UTF_8)
+                }
+                val catalog = service.listSkills().map { SkillNode(it.id, it.name, it.parentId) }
+                call.respond(agentService.extractSkillsFromSource(SkillExtractRequest(cvText = text), catalog))
+            }
+
+            post("/agent/gap-insights/{profileId}") {
+                val profileId = call.parameters["profileId"]
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing profileId"))
+                val profile = service.getProfile(profileId)
+                    ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
+                val gaps = service.analyzeGaps(profileId)
+                call.respond(agentService.analyzeGapInsights(profile, gaps))
+            }
+
+            post("/agent/roadmap/{profileId}") {
+                val profileId = call.parameters["profileId"]
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing profileId"))
+                val profile = service.getProfile(profileId)
+                    ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
+                val pathResp = service.generateOrGetPath(profileId)
+                val (refineResp, refinements) = agentService.refineRoadmap(profile, pathResp)
+                val updatedPath = if (refinements.isNotEmpty()) {
+                    service.applyRoadmapRefinements(profileId, refinements, "AI Roadmap refined: ${refineResp.summary}")
+                } else {
+                    pathResp
+                }
+                call.respond(refineResp.copy(updatedPath = updatedPath))
             }
 
             post("/agent/tutor/{profileId}/{stepId}") {

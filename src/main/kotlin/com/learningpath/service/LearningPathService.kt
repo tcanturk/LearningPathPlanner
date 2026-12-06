@@ -224,6 +224,36 @@ class LearningPathService(
         return LearningPathResponse(newPath, computeProgress(newPath))
     }
 
+    fun applyRoadmapRefinements(
+        profileId: String,
+        refinements: List<RoadmapRefinementItem>,
+        summaryNote: String
+    ): LearningPathResponse {
+        val current = generateOrGetPath(profileId).path
+        if (refinements.isEmpty()) {
+            return LearningPathResponse(current, computeProgress(current))
+        }
+        val byName = refinements.associateBy { it.skillName.trim().lowercase() }
+        val updatedSteps = current.steps.map { step ->
+            val ref = byName[step.skillName.lowercase()]
+            if (ref != null) {
+                step.copy(
+                    estimatedHours = ref.estimatedHours?.coerceIn(1, 200) ?: step.estimatedHours,
+                    milestoneNote = ref.milestoneNote?.takeIf { it.isNotBlank() } ?: step.milestoneNote
+                )
+            } else {
+                step
+            }
+        }
+        val updated = current.copy(
+            steps = updatedSteps,
+            changeLog = (current.changeLog + summaryNote).takeLast(10),
+            updatedAt = Instant.now().toString()
+        )
+        storage.savePath(updated)
+        return LearningPathResponse(updated, computeProgress(updated))
+    }
+
     private fun computeGaps(profile: UserProfile): GapAnalysisResult {
         val knownIds = profile.currentSkills.mapNotNull { it.skillId }.toSet()
         val knownNamesLower = profile.currentSkills.map { it.name.trim().lowercase() }.toSet()

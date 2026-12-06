@@ -7,7 +7,8 @@ const state = {
   currentGaps: null,
   currentPathResponse: null,
   selectedQuestKey: null, // `${stepId}::${topicId}`
-  showExcluded: false
+  showExcluded: false,
+  llmEnabled: false
 };
 
 async function api(url, options = {}) {
@@ -524,15 +525,36 @@ async function runAiTutor(stepId, focusTopic) {
       method: "POST",
       body: JSON.stringify({ focusTopic })
     });
+    const modeLabel = resp.fallbackUsed ? "Fallback Mode" : `Live ${resp.source}`;
     out.innerHTML = `
-      <strong>${escapeHtml(resp.source)} (${escapeHtml(resp.model)})</strong>
+      <div class="section-head">
+        <strong>${escapeHtml(resp.source)} (${escapeHtml(resp.model)})</strong>
+        <span class="badge">${modeLabel}</span>
+      </div>
       <p>${escapeHtml(resp.summary)}</p>
-      ${resp.subTopics.map(st => `<p><strong>• ${escapeHtml(st.title)}:</strong> ${escapeHtml(st.practiceTask)}</p>`).join("")}
+      ${resp.subTopics.map(st => `
+        <div class="lesson-box" style="margin-top:0.5rem">
+          <strong>${escapeHtml(st.title)}</strong>
+          <p>${escapeHtml(st.explanation)}</p>
+          <pre><code>${escapeHtml(st.example)}</code></pre>
+          <p class="muted"><strong>Practice:</strong> ${escapeHtml(st.practiceTask)}</p>
+        </div>
+      `).join("")}
     `;
   } catch (err) {
     out.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
   }
 }
+
+window.addSuggestedGapSkill = async (skillName) => {
+  if (!state.activeProfileId) return;
+  await api(`/api/profiles/${state.activeProfileId}/gaps/adjust`, {
+    method: "POST",
+    body: JSON.stringify({ addSkills: [skillName] })
+  });
+  await refreshGapsAndPath(true);
+  showToast(`Added '${skillName}' to Quest Map`);
+};
 
 /* ---------- Modals ---------- */
 function openProfileModal(isNew) {
@@ -702,10 +724,128 @@ function bindEvents() {
     const html = document.documentElement;
     html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
   });
+
+  /* ---------- LLM Controls (Only visible when enabled) ---------- */
+  document.getElementById("extractSkillsBtn").addEventListener("click", async () => {
+    const fileInput = document.getElementById("cvFileInput");
+    const cvText = document.getElementById("cvTextInput").value.trim();
+    const websiteUrl = document.getElementById("websiteUrlInput").value.trim() || null;
+
+    try {
+      let draft;
+      if (fileInput.files && fileInput.files.length > 0) {
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+        const res = await fetch("/api/agent/extract-cv", { method: "POST", body: formData });
+        draft = await res.json();
+        if (!res.ok) throw new Error(draft.error || "CV upload failed");
+      } else if (cvText || websiteUrl) {
+        draft = await api("/api/agent/extract-skills", {
+          method: "POST",
+          body: JSON.stringify({ cvText, websiteUrl })
+        });
+      } else {
+        return showToast("Upload a .pdf/.md/.txt file, paste CV text, or enter a URL");
+      }
+
+      if (draft.experienceSummary) {
+        document.getElementById("experienceSummary").value = draft.experienceSummary;
+      }
+      draft.skills.forEach(s => {
+        if (!state.draftCurrentSkills.some(x => x.name.toLowerCase() === s.name.toLowerCase())) {
+          state.draftCurrentSkills.push(s);
+        }
+      });
+      renderDraftChips();
+      showToast(`Extracted ${draft.skills.length} skill(s) via ${draft.source}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("aiGapInsightsBtn").addEventListener("click", async () => {
+    if (!state.activeProfileId) return showToast("Create a profile first");
+    const banner = document.getElementById("aiInsightsBanner");
+    banner.classList.remove("hidden");
+    banner.innerHTML = `<span class="muted">Analyzing gaps with AI...</span>`;
+    try {
+      const resp = await api(`/api/agent/gap-insights/${state.activeProfileId}`, { method: "POST" });
+      const chips = (resp.suggestedSkills || []).map(name =>
+        `<button class="btn btn-secondary btn-sm" onclick="addSuggestedGapSkill('${escapeHtml(name)}')">+ ${escapeHtml(name)}</button>`
+      ).join("");
+      banner.innerHTML = `
+        <div>
+          <strong>AI Gap Analysis (${escapeHtml(resp.source)}):</strong> ${escapeHtml(resp.summary)}
+        </div>
+        <div class="map-controls">${chips}<button class="btn btn-ghost btn-sm" onclick="document.getElementById('aiInsightsBanner').classList.add('hidden')">✕</button></div>
+      `;
+    } catch (err) {
+      banner.innerHTML = `<span class="muted">Error: ${escapeHtml(err.message)}</span>`;
+    }
+  });
+
+  document.getElementById("aiRefineRoadmapBtn").addEventListener("click", async () => {
+    if (!state.activeProfileId) return showToast("Create a profile first");
+    showToast("Refining Quest Map with AI...");
+    try {
+      const resp = await api(`/api/agent/roadmap/${state.activeProfileId}`, { method: "POST" });
+      state.currentPathResponse = resp.updatedPath;
+      renderHud(resp.updatedPath);
+      renderDuolingoQuestMap(resp.updatedPath, state.currentGaps);
+      showToast(`Roadmap refined (${resp.source})`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("openCoachBtn").addEventListener("click", () => {
+    document.getElementById("coachModal").classList.remove("hidden");
+  });
+  document.getElementById("closeCoachModalBtn").addEventListener("click", () => {
+    document.getElementById("coachModal").classList.add("hidden");
+  });
+  document.getElementById("askCoachBtn").addEventListener("click", async () => {
+    if (!state.activeProfileId) return showToast("Create a profile first");
+    const out = document.getElementById("coachOutput");
+    out.innerHTML = `<p class="muted">Consulting AI Coach...</p>`;
+    try {
+      const resp = await api("/api/agent/recommend", {
+        method: "POST",
+        body: JSON.stringify({
+          profileId: state.activeProfileId,
+          focusQuestion: document.getElementById("coachQuestionInput").value.trim() || null
+        })
+      });
+      out.innerHTML = `
+        <div class="section-head">
+          <strong>${escapeHtml(resp.source)} (${escapeHtml(resp.model)})</strong>
+          <span class="badge">${resp.fallbackUsed ? "Fallback Mode" : "Live LLM"}</span>
+        </div>
+        <p>${escapeHtml(resp.summary)}</p>
+        ${resp.advice.map(a => `
+          <div class="lesson-box" style="margin-top:0.5rem">
+            <strong>${escapeHtml(a.skillName)}</strong>
+            <p>${escapeHtml(a.whyItMatters)}</p>
+            <p class="muted"><strong>Mini-project:</strong> ${escapeHtml(a.miniProject)}</p>
+          </div>
+        `).join("")}
+      `;
+    } catch (err) {
+      out.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
+    }
+  });
 }
 
 async function init() {
-  state.skills = await api("/api/skills");
+  const [skills, agentStatus] = await Promise.all([
+    api("/api/skills"),
+    api("/api/agent/status").catch(() => ({ enabled: false }))
+  ]);
+  state.skills = skills;
+  state.llmEnabled = Boolean(agentStatus?.enabled);
+  if (state.llmEnabled) {
+    document.querySelectorAll(".llm-only").forEach(el => el.classList.remove("hidden"));
+  }
   populateUnifiedPicker();
   renderDraftChips();
   bindEvents();

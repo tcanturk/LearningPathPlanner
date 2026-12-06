@@ -264,6 +264,40 @@ data class TopicBreakdownResponse(
 )
 
 @Serializable
+data class AgentStatusResponse(
+    val enabled: Boolean,
+    val provider: String,
+    val model: String
+)
+
+@Serializable
+data class GapInsightsResponse(
+    val source: String,
+    val model: String,
+    val summary: String,
+    val suggestedSkills: List<String> = emptyList(),
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
+data class RoadmapRefinementItem(
+    val skillName: String,
+    val estimatedHours: Int? = null,
+    val milestoneNote: String? = null
+)
+
+@Serializable
+data class RoadmapRefineResponse(
+    val source: String,
+    val model: String,
+    val summary: String,
+    val updatedPath: LearningPathResponse,
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
 data class ApiError(
     val error: String
 )

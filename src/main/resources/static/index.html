@@ -32,6 +32,7 @@
 
     <div class="hud-actions">
       <select id="profileSelect" aria-label="Active Profile"></select>
+      <button id="openCoachBtn" class="btn btn-accent llm-only hidden" type="button">🤖 AI Coach</button>
       <button id="editProfileBtn" class="btn btn-secondary" type="button">Edit Profile</button>
       <button id="newProfileBtn" class="btn btn-secondary" type="button">+ New</button>
       <button id="openReplanBtn" class="btn btn-ghost" type="button">Replan</button>
@@ -54,10 +55,13 @@
         <div class="map-controls">
           <input type="text" id="customQuestInput" placeholder="+ Add custom skill (e.g. GraphQL)" />
           <button id="addCustomQuestBtn" class="btn btn-secondary btn-sm" type="button">Add Quest</button>
+          <button id="aiGapInsightsBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">✨ AI Gap Insights</button>
+          <button id="aiRefineRoadmapBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">✨ AI Refine Roadmap</button>
           <button id="toggleExcludedBtn" class="btn btn-ghost btn-sm" type="button">Excluded (0)</button>
         </div>
       </div>
 
+      <div id="aiInsightsBanner" class="impact-banner ai-banner hidden"></div>
       <div id="impactBanner" class="impact-banner hidden"></div>
 
       <!-- Quest Tree Canvas -->
@@ -94,9 +98,9 @@
         <div id="drawerSubTopics" class="subtopics-list"></div>
       </div>
 
-      <div class="drawer-section">
+      <div class="drawer-section llm-only hidden">
         <button id="drawerAiTutorBtn" class="btn btn-accent btn-full" type="button">
-          ✨ Deepen with AI Tutor (DeepSeek)
+          ✨ Deepen with AI Tutor
         </button>
         <div id="drawerAiOutput" class="ai-output hidden"></div>
       </div>
@@ -138,6 +142,19 @@
         <label>Experience Summary
           <textarea id="experienceSummary" rows="2" placeholder="Briefly describe your background..."></textarea>
         </label>
+
+        <!-- AI CV / PDF / URL Extractor (hidden when LLM disabled) -->
+        <div class="picker-box llm-only hidden" id="cvExtractorBox">
+          <div class="picker-header">
+            <h3>✨ AI Skill Extraction (CV / PDF / URL)</h3>
+            <input type="file" id="cvFileInput" accept=".pdf,.md,.txt" />
+          </div>
+          <textarea id="cvTextInput" rows="2" placeholder="Or paste CV / bio text..."></textarea>
+          <div class="picker-controls">
+            <input type="text" id="websiteUrlInput" placeholder="Optional website URL (https://...)" style="flex:1" />
+            <button id="extractSkillsBtn" class="btn btn-accent btn-sm" type="button">Extract Skills (AI)</button>
+          </div>
+        </div>
 
         <!-- Unified Skill Picker -->
         <div class="picker-box">
@@ -202,6 +219,25 @@
       <div class="modal-footer">
         <button id="rebuildPathBtn" class="btn btn-ghost" type="button">Rebuild from Gaps</button>
         <button id="confirmReplanBtn" class="btn btn-primary" type="button">Apply Replan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Coach Modal -->
+  <div id="coachModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🤖 AI Quest Giver & Coach</h2>
+        <button id="closeCoachModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="picker-controls">
+          <input type="text" id="coachQuestionInput" placeholder="Ask about your Quest Map (e.g. What mini-project should I build first?)" style="flex:1" />
+          <button id="askCoachBtn" class="btn btn-accent" type="button">Ask Coach</button>
+        </div>
+        <div id="coachOutput" class="ai-output">
+          <p class="muted">Pre-seeded with your saved profile, 0–1 gap scores, and current Quest Map progress.</p>
+        </div>
       </div>
     </div>
   </div>

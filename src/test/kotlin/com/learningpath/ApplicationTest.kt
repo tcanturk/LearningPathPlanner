@@ -1,6 +1,7 @@
 package com.learningpath
 
 import com.learningpath.agent.DeepSeekAgentService
+import com.learningpath.agent.LlmProvider
 import com.learningpath.model.*
 import com.learningpath.repository.ProfileStorageRepository
 import io.ktor.client.engine.mock.*
@@ -316,5 +317,70 @@ class ApplicationTest {
             assertTrue(meta.conceptTags.isNotEmpty(), "Missing conceptTags for ${skill.name}")
             assertTrue(meta.coreTopics.isNotEmpty(), "Missing coreTopics for ${skill.name}")
         }
+    }
+
+    @Test
+    fun `agent status, custom LlmProvider, gap insights, and roadmap refinement work with fallback`() = testApplication {
+        environment { config = MapApplicationConfig() }
+
+        val customProvider = object : LlmProvider {
+            override val providerName = "custom-mock"
+            override val modelName = "mock-v1"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String {
+                return when {
+                    "skill-gap analyst" in systemPrompt ->
+                        """{"summary":"Focus on Docker next.","suggestedSkills":["Kubernetes"]}"""
+                    "curriculum architect" in systemPrompt ->
+                        """{"summary":"Tailored 6h Docker ramp.","refinements":[{"skillName":"Docker","estimatedHours":6,"milestoneNote":"Containerize your existing API"}]}"""
+                    else -> """{"summary":"Fallback test"}"""
+                }
+            }
+        }
+
+        val storage = ProfileStorageRepository(storageFile = null)
+        application {
+            module(storageRepository = storage, agentService = DeepSeekAgentService(llmProvider = customProvider))
+        }
+
+        val status = json.decodeFromString<AgentStatusResponse>(client.get("/api/agent/status").bodyAsText())
+        assertTrue(status.enabled)
+        assertEquals("custom-mock", status.provider)
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Ada",
+                goal = LearningGoalInput(title = "Containers", targetSkillIds = listOf(13))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+
+        val gapInsights = json.decodeFromString<GapInsightsResponse>(
+            client.post("/api/agent/gap-insights/${profile.id}").bodyAsText()
+        )
+        assertFalse(gapInsights.fallbackUsed)
+        assertEquals(listOf("Kubernetes"), gapInsights.suggestedSkills)
+
+        val refined = json.decodeFromString<RoadmapRefineResponse>(
+            client.post("/api/agent/roadmap/${profile.id}").bodyAsText()
+        )
+        assertFalse(refined.fallbackUsed)
+        val dockerStep = refined.updatedPath.path.steps.first { it.skillName == "Docker" }
+        assertEquals(6, dockerStep.estimatedHours)
+        assertEquals("Containerize your existing API", dockerStep.milestoneNote)
+    }
+
+    @Test
+    fun `agent status reports disabled when no API key is configured`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                agentService = DeepSeekAgentService(apiKeyProvider = { null })
+            )
+        }
+        val status = json.decodeFromString<AgentStatusResponse>(client.get("/api/agent/status").bodyAsText())
+        assertFalse(status.enabled)
     }
 }

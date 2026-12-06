@@ -2,46 +2,15 @@ package com.learningpath.agent
 
 import com.learningpath.model.*
 import io.ktor.client.*
-import io.ktor.client.call.*
 import io.ktor.client.engine.*
 import io.ktor.client.engine.cio.*
 import io.ktor.client.plugins.*
-import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
-import io.ktor.http.*
-import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-
-@Serializable
-private data class DeepSeekMessage(
-    val role: String,
-    val content: String
-)
-
-@Serializable
-private data class DeepSeekResponseFormat(
-    val type: String = "json_object"
-)
-
-@Serializable
-private data class DeepSeekChatRequest(
-    val model: String,
-    val messages: List<DeepSeekMessage>,
-    val temperature: Double = 0.4,
-    val response_format: DeepSeekResponseFormat = DeepSeekResponseFormat()
-)
-
-@Serializable
-private data class DeepSeekChoice(
-    val message: DeepSeekMessage
-)
-
-@Serializable
-private data class DeepSeekChatResponse(
-    val choices: List<DeepSeekChoice> = emptyList()
-)
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.text.PDFTextStripper
 
 @Serializable
 private data class DeepSeekStructuredPlan(
@@ -68,26 +37,61 @@ private data class DeepSeekTopicBreakdown(
     val subTopics: List<SubTopicLesson> = emptyList()
 )
 
+@Serializable
+private data class LlmGapInsightsPayload(
+    val summary: String,
+    val suggestedSkills: List<String> = emptyList()
+)
+
+@Serializable
+private data class LlmRoadmapPayload(
+    val summary: String,
+    val refinements: List<RoadmapRefinementItem> = emptyList()
+)
+
 class DeepSeekAgentService(
-    private val apiKeyProvider: () -> String? = { System.getenv("DEEPSEEK_API_KEY") },
-    private val baseUrlProvider: () -> String = { System.getenv("DEEPSEEK_BASE_URL") ?: "https://api.deepseek.com" },
-    private val modelName: String = "deepseek-chat",
-    engine: HttpClientEngine = CIO.create()
+    private val llmProvider: LlmProvider = OpenAiCompatibleLlmProvider(),
+    urlFetchEngine: HttpClientEngine = CIO.create()
 ) {
+    // Secondary constructor kept for MockEngine-based tests
+    constructor(
+        apiKeyProvider: () -> String? = { System.getenv("DEEPSEEK_API_KEY") },
+        baseUrlProvider: () -> String = { System.getenv("DEEPSEEK_BASE_URL") ?: "https://api.deepseek.com" },
+        modelName: String = "deepseek-chat",
+        engine: HttpClientEngine = CIO.create()
+    ) : this(
+        llmProvider = OpenAiCompatibleLlmProvider(
+            providerName = "deepseek",
+            modelName = modelName,
+            apiKeyProvider = apiKeyProvider,
+            baseUrlProvider = baseUrlProvider,
+            engine = engine
+        ),
+        urlFetchEngine = engine
+    )
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
     }
 
-    private val client = HttpClient(engine) {
-        install(ContentNegotiation) {
-            json(json)
-        }
+    private val fetchClient = HttpClient(urlFetchEngine) {
         install(HttpTimeout) {
-            requestTimeoutMillis = 20_000
-            connectTimeoutMillis = 8_000
+            requestTimeoutMillis = 12_000
+            connectTimeoutMillis = 6_000
         }
     }
+
+    fun status(): AgentStatusResponse = AgentStatusResponse(
+        enabled = llmProvider.isConfigured(),
+        provider = llmProvider.providerName,
+        model = llmProvider.modelName
+    )
+
+    fun extractTextFromPdf(pdfBytes: ByteArray): String =
+        PDDocument.load(pdfBytes).use { doc ->
+            PDFTextStripper().getText(doc).trim()
+        }
 
     suspend fun extractSkillsFromSource(
         request: SkillExtractRequest,
@@ -98,7 +102,7 @@ class DeepSeekAgentService(
             ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
             ?.let { url ->
                 runCatching {
-                    val rawHtml = client.get(url).bodyAsText()
+                    val rawHtml = fetchClient.get(url).bodyAsText()
                     rawHtml.replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
                         .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
                         .replace(Regex("<[^>]+>"), " ")
@@ -123,9 +127,8 @@ class DeepSeekAgentService(
             )
         }
 
-        val apiKey = apiKeyProvider()?.trim().orEmpty()
-        if (apiKey.isEmpty()) {
-            return extractFallback(combinedText, catalog, "DEEPSEEK_API_KEY is not configured; used keyword matching.")
+        if (!llmProvider.isConfigured()) {
+            return extractFallback(combinedText, catalog, "${llmProvider.providerName} API key is not configured; used keyword matching.")
         }
 
         val catalogNames = catalog.joinToString(", ") { it.name }
@@ -142,7 +145,7 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         return try {
-            val content = callDeepSeek(apiKey, systemPrompt, combinedText)
+            val content = llmProvider.completeJson(systemPrompt, combinedText)
             val parsed = json.decodeFromString<DeepSeekExtractedDraft>(cleanJson(content))
             val byNameLower = catalog.associateBy { it.name.lowercase() }
             val mappedSkills = parsed.skills.mapNotNull { s ->
@@ -159,7 +162,7 @@ class DeepSeekAgentService(
             }.distinctBy { it.skillId?.toString() ?: it.name.lowercase() }
 
             ExtractedProfileDraft(
-                source = "deepseek",
+                source = llmProvider.providerName,
                 experienceSummary = parsed.experienceSummary.trim(),
                 skills = mappedSkills,
                 fallbackUsed = false
@@ -168,8 +171,110 @@ class DeepSeekAgentService(
             extractFallback(
                 combinedText,
                 catalog,
-                "DeepSeek extraction failed (${e::class.simpleName}); used deterministic keyword matcher."
+                "${llmProvider.providerName} extraction failed (${e::class.simpleName}); used deterministic keyword matcher."
             )
+        }
+    }
+
+    suspend fun analyzeGapInsights(
+        profile: UserProfile,
+        gapAnalysis: GapAnalysisResult
+    ): GapInsightsResponse {
+        val activeGaps = gapAnalysis.missingSkills.filter { !it.excluded }
+        if (!llmProvider.isConfigured()) {
+            return gapInsightsFallback(profile, activeGaps, "${llmProvider.providerName} API key is not configured.")
+        }
+
+        val systemPrompt = """
+            You are a technical career & skill-gap analyst.
+            Given the learner's profile and deterministic gap analysis (with 0-1 similarity scores),
+            provide a concise 2-sentence gap insight and up to 3 complementary skills not already listed.
+            Respond ONLY with valid JSON:
+            {
+              "summary": "2 sentence gap analysis summary",
+              "suggestedSkills": ["ComplementarySkill1", "ComplementarySkill2"]
+            }
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("Learner: ${profile.name} (${profile.experienceSummary.ifBlank { "No summary" }})")
+            appendLine("Goal (${profile.goal.type}): ${profile.goal.title}")
+            appendLine("Known: ${gapAnalysis.knownSkills.joinToString(", ").ifBlank { "None" }}")
+            appendLine("Missing with 0-1 similarity: ${activeGaps.joinToString(", ") { "${it.name} (${it.similarityScore})" }}")
+        }
+
+        return try {
+            val content = llmProvider.completeJson(systemPrompt, userPrompt)
+            val parsed = json.decodeFromString<LlmGapInsightsPayload>(cleanJson(content))
+            GapInsightsResponse(
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
+                summary = parsed.summary,
+                suggestedSkills = parsed.suggestedSkills.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(4),
+                fallbackUsed = false
+            )
+        } catch (e: Exception) {
+            gapInsightsFallback(profile, activeGaps, "${llmProvider.providerName} gap analysis failed (${e::class.simpleName}).")
+        }
+    }
+
+    suspend fun refineRoadmap(
+        profile: UserProfile,
+        pathResponse: LearningPathResponse
+    ): Pair<RoadmapRefineResponse, List<RoadmapRefinementItem>> {
+        if (!llmProvider.isConfigured()) {
+            val resp = RoadmapRefineResponse(
+                source = "fallback",
+                model = "deterministic-roadmap",
+                summary = "Using static topological Quest Map ordering (${pathResponse.path.steps.size} units).",
+                updatedPath = pathResponse,
+                fallbackUsed = true,
+                fallbackReason = "${llmProvider.providerName} API key is not configured."
+            )
+            return resp to emptyList()
+        }
+
+        val systemPrompt = """
+            You are a curriculum architect. Given a topological learning path, refine estimatedHours (1-40)
+            and write a concise 1-sentence milestoneNote tailored to the learner's background and similarity score.
+            Do NOT invent or remove skills. Respond ONLY with valid JSON:
+            {
+              "summary": "1-2 sentence rationale for the refined roadmap",
+              "refinements": [
+                { "skillName": "ExactSkillName", "estimatedHours": 8, "milestoneNote": "Tailored milestone note" }
+              ]
+            }
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("Learner: ${profile.name}, Background: ${profile.experienceSummary.ifBlank { "General" }}")
+            appendLine("Goal: ${profile.goal.title}")
+            pathResponse.path.steps.forEach { step ->
+                appendLine("- ${step.skillName} (similarity=${step.similarityScore}, hours=${step.estimatedHours}, prereqs=${step.prerequisiteNames})")
+            }
+        }
+
+        return try {
+            val content = llmProvider.completeJson(systemPrompt, userPrompt)
+            val parsed = json.decodeFromString<LlmRoadmapPayload>(cleanJson(content))
+            val resp = RoadmapRefineResponse(
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
+                summary = parsed.summary,
+                updatedPath = pathResponse,
+                fallbackUsed = false
+            )
+            resp to parsed.refinements
+        } catch (e: Exception) {
+            val resp = RoadmapRefineResponse(
+                source = "fallback",
+                model = "deterministic-roadmap",
+                summary = "Using static topological Quest Map ordering (${pathResponse.path.steps.size} units).",
+                updatedPath = pathResponse,
+                fallbackUsed = true,
+                fallbackReason = "${llmProvider.providerName} roadmap refinement failed (${e::class.simpleName})."
+            )
+            resp to emptyList()
         }
     }
 
@@ -179,14 +284,12 @@ class DeepSeekAgentService(
         focusTopic: String?,
         staticCoreTopics: List<SubTopicLesson> = emptyList()
     ): TopicBreakdownResponse {
-        val apiKey = apiKeyProvider()?.trim().orEmpty()
-        if (apiKey.isEmpty()) {
-            return topicBreakdownFallback(step, focusTopic, staticCoreTopics, "DEEPSEEK_API_KEY is not configured; using structured topic catalog.")
+        if (!llmProvider.isConfigured()) {
+            return topicBreakdownFallback(step, focusTopic, staticCoreTopics, "${llmProvider.providerName} API key is not configured; using structured topic catalog.")
         }
 
         val systemPrompt = """
             You are an interactive technical tutor. Break the target skill into 3 to 4 concrete core sub-topics
-            (for example, for a language/stack: core syntax/types, OOP/polymorphism, concurrency/parallelism, memory/performance, or real-world patterns)
             and teach each sub-topic clearly with a concise example and a small practice task.
             Respond ONLY with valid JSON:
             {
@@ -218,11 +321,11 @@ class DeepSeekAgentService(
         }
 
         return try {
-            val content = callDeepSeek(apiKey, systemPrompt, userPrompt)
+            val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<DeepSeekTopicBreakdown>(cleanJson(content))
             TopicBreakdownResponse(
-                source = "deepseek",
-                model = modelName,
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
                 skillName = step.skillName,
                 summary = parsed.summary,
                 subTopics = parsed.subTopics,
@@ -233,7 +336,7 @@ class DeepSeekAgentService(
                 step,
                 focusTopic,
                 staticCoreTopics,
-                "DeepSeek tutor failed (${e::class.simpleName}); using deterministic topic breakdown."
+                "${llmProvider.providerName} tutor failed (${e::class.simpleName}); using deterministic topic breakdown."
             )
         }
     }
@@ -244,19 +347,18 @@ class DeepSeekAgentService(
         pathResponse: LearningPathResponse,
         focusQuestion: String?
     ): AgentPlanResponse {
-        val apiKey = apiKeyProvider()?.trim().orEmpty()
-        if (apiKey.isEmpty()) {
+        if (!llmProvider.isConfigured()) {
             return buildFallback(
                 profile = profile,
                 pathResponse = pathResponse,
                 focusQuestion = focusQuestion,
-                reason = "DEEPSEEK_API_KEY is not configured; using deterministic planner."
+                reason = "${llmProvider.providerName} API key is not configured; using deterministic planner."
             )
         }
 
         val prompt = buildPrompt(profile, gapAnalysis, pathResponse, focusQuestion)
         val systemPrompt = """
-            You are an expert technical learning coach with full access to the learner's pre-saved profile, 0-1 gap similarity scores, and active learning path.
+            You are an expert technical learning coach / Quest Giver with full access to the learner's pre-saved profile, 0-1 gap similarity scores, and active Quest Map.
             Respond ONLY with valid JSON matching this schema:
             {
               "summary": "2-3 sentence tailored coaching overview",
@@ -272,11 +374,11 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         return try {
-            val content = callDeepSeek(apiKey, systemPrompt, prompt)
+            val content = llmProvider.completeJson(systemPrompt, prompt)
             val parsed = json.decodeFromString<DeepSeekStructuredPlan>(cleanJson(content))
             AgentPlanResponse(
-                source = "deepseek",
-                model = modelName,
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
                 summary = parsed.summary,
                 advice = parsed.advice,
                 fallbackUsed = false,
@@ -287,32 +389,9 @@ class DeepSeekAgentService(
                 profile = profile,
                 pathResponse = pathResponse,
                 focusQuestion = focusQuestion,
-                reason = "DeepSeek call failed (${e::class.simpleName}: ${e.message ?: "unknown error"}); using deterministic fallback."
+                reason = "${llmProvider.providerName} call failed (${e::class.simpleName}: ${e.message ?: "unknown error"}); using deterministic fallback."
             )
         }
-    }
-
-    private suspend fun callDeepSeek(apiKey: String, systemPrompt: String, userPrompt: String): String {
-        val endpoint = baseUrlProvider().trimEnd('/') + "/chat/completions"
-        val httpResponse = client.post(endpoint) {
-            header(HttpHeaders.Authorization, "Bearer $apiKey")
-            contentType(ContentType.Application.Json)
-            setBody(
-                DeepSeekChatRequest(
-                    model = modelName,
-                    messages = listOf(
-                        DeepSeekMessage(role = "system", content = systemPrompt),
-                        DeepSeekMessage(role = "user", content = userPrompt)
-                    )
-                )
-            )
-        }
-        if (!httpResponse.status.isSuccess()) {
-            val errBody = runCatching { httpResponse.bodyAsText().take(200) }.getOrDefault("")
-            error("DeepSeek HTTP ${httpResponse.status.value}${if (errBody.isNotBlank()) ": $errBody" else ""}")
-        }
-        val chatResponse = httpResponse.body<DeepSeekChatResponse>()
-        return chatResponse.choices.firstOrNull()?.message?.content?.trim().orEmpty()
     }
 
     private fun cleanJson(content: String): String = content
@@ -320,6 +399,28 @@ class DeepSeekAgentService(
         .removePrefix("```")
         .removeSuffix("```")
         .trim()
+
+    private fun gapInsightsFallback(
+        profile: UserProfile,
+        activeGaps: List<GapSkill>,
+        reason: String
+    ): GapInsightsResponse {
+        val highMatch = activeGaps.filter { it.similarityScore >= 0.65 }.map { it.name }
+        val newTerritory = activeGaps.filter { it.similarityScore < 0.35 }.map { it.name }
+        val summary = buildString {
+            append("Deterministic gap analysis for '${profile.goal.title}': ${activeGaps.size} missing skill(s). ")
+            if (highMatch.isNotEmpty()) append("Fastest wins (≥65% match): ${highMatch.joinToString(", ")}. ")
+            if (newTerritory.isNotEmpty()) append("New territory requiring fundamentals: ${newTerritory.joinToString(", ")}.")
+        }
+        return GapInsightsResponse(
+            source = "fallback",
+            model = "deterministic-gap-analyzer",
+            summary = summary.trim(),
+            suggestedSkills = emptyList(),
+            fallbackUsed = true,
+            fallbackReason = reason
+        )
+    }
 
     private fun extractFallback(
         text: String,
@@ -356,29 +457,11 @@ class DeepSeekAgentService(
                     explanation = "Understand the foundational building blocks, syntax, and data model of $skill.",
                     example = "Create a minimal $skill module demonstrating core types and clean function boundaries.",
                     practiceTask = "Write 2 small unit-tested functions using $skill primitives."
-                ),
-                SubTopicLesson(
-                    title = "Abstraction, Polymorphism & Composition",
-                    explanation = "Structure $skill code into reusable interfaces, modules, or components without tight coupling.",
-                    example = "Define a shared contract and two distinct implementations in $skill.",
-                    practiceTask = "Refactor a conditional branch into a polymorphic or composed design."
-                ),
-                SubTopicLesson(
-                    title = "Concurrency, Memory & Performance",
-                    explanation = "Learn how $skill handles async/parallel execution, resource lifecycle, and memory/latency trade-offs.",
-                    example = "Run two independent tasks concurrently and measure execution time.",
-                    practiceTask = "Add timeout/error handling around an asynchronous $skill operation."
-                ),
-                SubTopicLesson(
-                    title = "Production Integration & Testing",
-                    explanation = "Connect $skill with real I/O or your target stack and verify edge cases.",
-                    example = "Integration test covering both happy path and failure fallback.",
-                    practiceTask = "Build a mini-feature in $skill and verify it with automated tests."
                 )
             )
         }
         val summary = buildString {
-            append("Structured 4-part study breakdown for $skill (offline tutor mode).")
+            append("Structured study breakdown for $skill (offline tutor mode).")
             if (!focusTopic.isNullOrBlank()) {
                 append(" Focus requested: $focusTopic.")
             }
