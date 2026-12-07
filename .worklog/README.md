@@ -72,4 +72,9 @@ Don't squash, rebase or force-push your history, because that removes the link b
 
 ## Anything else
 
-- `DEEPSEEK_API_KEY` is read strictly from environment variables; no secrets are stored in the repo.
+- `DEEPSEEK_API_KEY` (and optional `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`) are read strictly from environment variables; no secrets are stored in the repo.
+- **Planned idiomatic polish & docs backlog:**
+  1. Document `ProfileStorageRepository` (`data/store.json`) in `docs/PERSISTENCE.md`.
+  2. Replace `"not found"` string matching in `StatusPages` with typed `ResourceNotFoundException` / `ValidationException`.
+  3. Use atomic temp-file + `Files.move(..., REPLACE_EXISTING)` in `ProfileStorageRepository.persistToDisk()`.
+  4. Close Ktor `HttpClient` instances cleanly on `ApplicationStopped`.

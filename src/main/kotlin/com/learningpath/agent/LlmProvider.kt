@@ -12,6 +12,26 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
+
+internal fun readEnvOrDotEnv(key: String): String? {
+    System.getenv(key)?.takeIf { it.isNotBlank() }?.let { return it.trim() }
+    val dotEnv = File(".env")
+    if (!dotEnv.exists()) return null
+    return runCatching {
+        dotEnv.readLines()
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+            .map { line ->
+                val idx = line.indexOf('=')
+                line.substring(0, idx).trim() to line.substring(idx + 1).trim().removeSurrounding("\"").removeSurrounding("'")
+            }
+            .firstOrNull { (k, _) -> k == key }
+            ?.second
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+}
 
 /**
  * Vendor-neutral interface for LLM JSON completions.
@@ -58,14 +78,14 @@ private data class ChatCompletionResponse(
  * (DeepSeek, OpenAI, Groq, OpenRouter, Together, Mistral, Ollama).
  */
 class OpenAiCompatibleLlmProvider(
-    override val providerName: String = System.getenv("LLM_PROVIDER")?.takeIf { it.isNotBlank() } ?: "deepseek",
-    override val modelName: String = System.getenv("LLM_MODEL")?.takeIf { it.isNotBlank() } ?: "deepseek-chat",
+    override val providerName: String = readEnvOrDotEnv("LLM_PROVIDER") ?: "deepseek",
+    override val modelName: String = readEnvOrDotEnv("LLM_MODEL") ?: "deepseek-chat",
     private val apiKeyProvider: () -> String? = {
-        System.getenv("LLM_API_KEY")?.takeIf { it.isNotBlank() } ?: System.getenv("DEEPSEEK_API_KEY")
+        readEnvOrDotEnv("LLM_API_KEY") ?: readEnvOrDotEnv("DEEPSEEK_API_KEY")
     },
     private val baseUrlProvider: () -> String = {
-        System.getenv("LLM_BASE_URL")?.takeIf { it.isNotBlank() }
-            ?: System.getenv("DEEPSEEK_BASE_URL")?.takeIf { it.isNotBlank() }
+        readEnvOrDotEnv("LLM_BASE_URL")
+            ?: readEnvOrDotEnv("DEEPSEEK_BASE_URL")
             ?: "https://api.deepseek.com"
     },
     engine: HttpClientEngine = CIO.create()
