@@ -446,14 +446,78 @@ window.addSuggestedGapSkill = async (skillName) => {
   showToast(`Added ${skillName} to your path!`);
 };
 
-/* ---------- Clean Lesson Sheet (Learn / Try Code / Quiz) ---------- */
-window.switchTopicTab = (tabName) => {
-  ["lesson", "playground", "quiz"].forEach(name => {
-    const cap = name.charAt(0).toUpperCase() + name.slice(1);
-    document.getElementById(`tab${cap}Btn`).classList.toggle("active", name === tabName);
-    document.getElementById(`tabPanel${cap}`).classList.toggle("hidden", name !== tabName);
+/* ---------- Clean 3-Step Guided Lesson Sheet ---------- */
+function formatExplanationHtml(text) {
+  const clean = String(text || "").trim();
+  if (!clean) return "";
+  // Split into sentences while avoiding common abbreviations like e.g., i.e., vs.
+  const sentences = clean
+    .replace(/\b(e\.g|i\.e|vs)\./gi, "$1__DOT__")
+    .split(/(?<=[.!?])\s+/)
+    .map(s => s.replace(/__DOT__/g, ".").trim())
+    .filter(Boolean);
+  if (sentences.length <= 1) {
+    return `<p class="lesson-lead">${escapeHtml(clean)}</p>`;
+  }
+  const [lead, ...rest] = sentences;
+  return `
+    <p class="lesson-lead">${escapeHtml(lead)}</p>
+    <ul class="lesson-points">
+      ${rest.map(item => `<li>${escapeHtml(item)}</li>`).join("")}
+    </ul>
+  `;
+}
+
+window.setLessonStep = (stepNum) => {
+  const ctx = state.activeModalContext;
+  if (!ctx) return;
+  ctx.lessonStep = stepNum;
+  const map = [
+    { num: 1, btn: "tabLessonBtn", panel: "tabPanelLesson" },
+    { num: 2, btn: "tabPlaygroundBtn", panel: "tabPanelPlayground" },
+    { num: 3, btn: "tabQuizBtn", panel: "tabPanelQuiz" }
+  ];
+  map.forEach(item => {
+    const btn = document.getElementById(item.btn);
+    const panel = document.getElementById(item.panel);
+    btn.classList.toggle("active", item.num === stepNum);
+    btn.classList.toggle("done-step", item.num < stepNum);
+    panel.classList.toggle("hidden", item.num !== stepNum);
   });
+  renderLessonFooter();
 };
+
+function renderLessonFooter() {
+  const ctx = state.activeModalContext;
+  if (!ctx) return;
+  const { step, topic, isDone, unlocked, reqText, isCoding, lessonStep } = ctx;
+  const footer = document.getElementById("missionFooter");
+  const step2Name = isCoding ? "Try Code" : "Practice";
+
+  if (!unlocked && !isDone) {
+    footer.innerHTML = `<button class="btn btn-outline btn-full" disabled>🔒 Complete "${escapeHtml(reqText)}" First</button>`;
+    return;
+  }
+
+  if (lessonStep === 1) {
+    footer.innerHTML = isDone
+      ? `<button class="btn btn-ghost" type="button" onclick="toggleTopicDone('${step.id}', '${escapeJsArg(topic.title)}', false)">Undo ✓</button>
+         <button class="btn btn-primary" style="flex:1" type="button" onclick="setLessonStep(2)">Next: ${step2Name} →</button>`
+      : `<button class="btn btn-ghost" type="button" onclick="toggleTopicDone('${step.id}', '${escapeJsArg(topic.title)}', true)">✓ Done</button>
+         <button class="btn btn-primary" style="flex:1" type="button" onclick="setLessonStep(2)">Next: ${step2Name} →</button>`;
+  } else if (lessonStep === 2) {
+    footer.innerHTML = `
+      <button class="btn btn-ghost" type="button" onclick="setLessonStep(1)">← Back</button>
+      <button class="btn btn-primary" style="flex:1" type="button" onclick="setLessonStep(3)">Next: Quick Quiz →</button>
+    `;
+  } else {
+    footer.innerHTML = isDone
+      ? `<button class="btn btn-ghost" type="button" onclick="setLessonStep(2)">← Back</button>
+         <button class="btn btn-outline" style="flex:1" type="button" onclick="toggleTopicDone('${step.id}', '${escapeJsArg(topic.title)}', false)">Mark Incomplete</button>`
+      : `<button class="btn btn-ghost" type="button" onclick="setLessonStep(2)">← Back</button>
+         <button class="btn btn-emerald" style="flex:1" type="button" onclick="toggleTopicDone('${step.id}', '${escapeJsArg(topic.title)}', true)">Complete Step (+25 XP) ✓</button>`;
+  }
+}
 
 window.openTopicDetail = (stepId, topicId) => {
   const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
@@ -473,7 +537,6 @@ window.openSubTopicDetail = (stepId, parentTopicId, subId) => {
 };
 
 function renderLessonSheet(step, topic, siblingList, parentTopicId) {
-  state.activeModalContext = { step, topic, parentTopicId };
   const completedSet = new Set(step.completedSubTopics || []);
   const isDone = step.status === "DONE" || completedSet.has(topic.title);
   const parentTopics = getUnitTopics(step);
@@ -481,46 +544,46 @@ function renderLessonSheet(step, topic, siblingList, parentTopicId) {
   const unlocked = parentTopic
     ? isTopicUnlocked(step, parentTopic, parentTopics) && isTopicUnlocked(step, topic, siblingList)
     : isTopicUnlocked(step, topic, siblingList);
+  const depTitles = (topic.dependsOn || [])
+    .map(d => siblingList.find(x => x.id === d)?.title)
+    .filter(Boolean);
+  const reqText = depTitles[0] || step.prerequisiteNames?.[0] || "previous step";
+  const isCoding = CODING_CATEGORIES.has((step.category || "").toLowerCase());
+
+  state.activeModalContext = { step, topic, parentTopicId, isDone, unlocked, reqText, isCoding, lessonStep: 1 };
 
   const band = similarityBand(step.similarityScore);
   document.getElementById("missionBadge").textContent = step.skillName;
   document.getElementById("missionMatchPill").textContent = `${Math.round(step.similarityScore * 100)}% ${band.label}`;
   document.getElementById("missionTitle").textContent = topic.title;
 
-  const depTitles = (topic.dependsOn || [])
-    .map(d => siblingList.find(x => x.id === d)?.title)
-    .filter(Boolean);
-  document.getElementById("missionPrereqs").textContent = depTitles.length
-    ? `Requires: ${depTitles.join(", ")}`
-    : `Entry step · ${step.similarityReason}`;
+  const prereqEl = document.getElementById("missionPrereqs");
+  if (depTitles.length > 0) {
+    prereqEl.textContent = `Requires: ${depTitles.join(", ")}`;
+    prereqEl.classList.remove("hidden");
+  } else {
+    prereqEl.classList.add("hidden");
+  }
 
-  document.getElementById("missionExplanation").textContent = topic.explanation;
-  document.getElementById("missionCode").textContent = topic.example;
-  document.getElementById("missionExercise").textContent = topic.practiceTask;
+  document.getElementById("missionExplanation").innerHTML = formatExplanationHtml(topic.explanation);
+  const hasCode = Boolean((topic.example || "").trim());
+  document.getElementById("missionCodeWrap").classList.toggle("hidden", !hasCode);
+  document.getElementById("missionCode").textContent = topic.example || "";
 
-  const isCoding = CODING_CATEGORIES.has((step.category || "").toLowerCase());
-  document.getElementById("tabPlaygroundBtn").classList.toggle("hidden", !isCoding);
+  document.getElementById("step2Label").textContent = isCoding ? "Try Code" : "Practice";
+  document.getElementById("playgroundEditorWrap").classList.toggle("hidden", !isCoding);
   document.getElementById("splitSubTopicsBtn").classList.toggle("hidden", Boolean(parentTopicId));
 
   document.getElementById("playgroundChallengeText").textContent = topic.practiceTask;
   document.getElementById("pgLangBadge").textContent = `${step.skillName} Playground`;
   document.getElementById("playgroundEditor").value = `${topic.example}\n\n// TODO: ${topic.practiceTask}\n`;
   document.getElementById("playgroundConsole").classList.add("hidden");
+  document.getElementById("aiHelperDrawer").classList.add("hidden");
   document.getElementById("teachOutput").classList.add("hidden");
   document.getElementById("tutorQuestionInput").value = "";
   document.getElementById("quizContainer").innerHTML = "";
-  switchTopicTab("lesson");
 
-  let footerHtml;
-  if (isDone) {
-    footerHtml = `<button class="btn btn-outline btn-full" onclick="toggleTopicDone('${step.id}', '${escapeJsArg(topic.title)}', false)">Mark Incomplete</button>`;
-  } else if (!unlocked) {
-    const reqText = depTitles[0] || step.prerequisiteNames?.[0] || "previous step";
-    footerHtml = `<button class="btn btn-outline btn-full" disabled>🔒 Complete "${escapeHtml(reqText)}" First</button>`;
-  } else {
-    footerHtml = `<button class="btn btn-emerald btn-full" onclick="toggleTopicDone('${step.id}', '${escapeJsArg(topic.title)}', true)">Complete Step (+25 XP) ✓</button>`;
-  }
-  document.getElementById("missionFooter").innerHTML = footerHtml;
+  setLessonStep(1);
   document.getElementById("questMissionModal").classList.remove("hidden");
 }
 
@@ -832,6 +895,12 @@ function bindEvents() {
   });
   document.getElementById("closeMissionBtn").addEventListener("click", () => {
     document.getElementById("questMissionModal").classList.add("hidden");
+  });
+  document.getElementById("toggleAiDrawerBtn").addEventListener("click", () => {
+    document.getElementById("aiHelperDrawer").classList.toggle("hidden");
+  });
+  document.getElementById("closeAiDrawerBtn").addEventListener("click", () => {
+    document.getElementById("aiHelperDrawer").classList.add("hidden");
   });
   document.getElementById("closeGapInsightsBtn").addEventListener("click", () => {
     document.getElementById("gapInsightsModal").classList.add("hidden");

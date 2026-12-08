@@ -161,56 +161,74 @@
     </div>
   </div>
 
-  <!-- Clean Full-Sheet Lesson & Code Playground Modal -->
+  <!-- Clean Full-Sheet 3-Step Guided Lesson Modal -->
   <div id="questMissionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="sheet-card">
       <div class="sheet-header">
-        <div>
+        <div class="sheet-header-left">
           <span id="missionBadge" class="pill-emerald">Kotlin</span>
           <span id="missionMatchPill" class="pill-dark">78% match</span>
         </div>
-        <button id="closeMissionBtn" class="btn-close" type="button">✕</button>
+        <div class="row-actions">
+          <button id="toggleAiDrawerBtn" class="btn btn-violet btn-sm llm-only hidden" type="button">✨ Ask AI</button>
+          <button id="closeMissionBtn" class="btn-close" type="button" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <!-- 1 -> 2 -> 3 Guided Stepper Bar -->
+      <div class="lesson-stepper" role="tablist" aria-label="Lesson Steps">
+        <button class="step-tab active" id="tabLessonBtn" type="button" onclick="setLessonStep(1)">
+          <span class="step-num">1</span><span>Learn</span>
+        </button>
+        <span class="step-divider"></span>
+        <button class="step-tab" id="tabPlaygroundBtn" type="button" onclick="setLessonStep(2)">
+          <span class="step-num">2</span><span id="step2Label">Practice</span>
+        </button>
+        <span class="step-divider"></span>
+        <button class="step-tab" id="tabQuizBtn" type="button" onclick="setLessonStep(3)">
+          <span class="step-num">3</span><span>Quiz</span>
+        </button>
       </div>
 
       <div class="sheet-body">
-        <h2 id="missionTitle" class="sheet-title">Topic Title</h2>
-        <p id="missionPrereqs" class="muted"></p>
-
-        <!-- 3 Simple Learning Tabs -->
-        <div class="segmented-tabs" role="tablist">
-          <button class="seg-btn active" id="tabLessonBtn" type="button" onclick="switchTopicTab('lesson')">📖 Learn</button>
-          <button class="seg-btn" id="tabPlaygroundBtn" type="button" onclick="switchTopicTab('playground')">💻 Try Code</button>
-          <button class="seg-btn" id="tabQuizBtn" type="button" onclick="switchTopicTab('quiz')">🧪 Quiz</button>
+        <!-- Toggleable Ask AI Helper Drawer (Hidden by default -> Zero Clutter!) -->
+        <div id="aiHelperDrawer" class="ai-drawer hidden">
+          <div class="ai-drawer-head">
+            <strong>✨ AI Tutor Helper</strong>
+            <button id="closeAiDrawerBtn" class="btn-close" type="button" aria-label="Close AI Helper">✕</button>
+          </div>
+          <div class="row-actions">
+            <button id="teachMeBtn" class="btn btn-violet btn-sm" type="button">⚡ Explain via My Stack</button>
+            <button id="splitSubTopicsBtn" class="btn btn-outline btn-sm" type="button">🌿 Split into Sub-Steps</button>
+          </div>
+          <div class="inline-form">
+            <input type="text" id="tutorQuestionInput" placeholder="Ask anything about this topic..." />
+            <button id="askTutorBtn" class="btn btn-blue btn-sm" type="button">Ask</button>
+          </div>
+          <div id="teachOutput" class="teach-output hidden"></div>
         </div>
 
-        <!-- LEARN TAB -->
+        <div class="lesson-heading">
+          <h2 id="missionTitle" class="sheet-title">Topic Title</h2>
+          <p id="missionPrereqs" class="muted hidden"></p>
+        </div>
+
+        <!-- STEP 1: LEARN (Clean Concept + Single Code Example Only) -->
         <div id="tabPanelLesson" class="tab-panel">
-          <p id="missionExplanation" class="body-copy"></p>
-          <pre class="code-box"><code id="missionCode"></code></pre>
-          <div class="exercise-box">
-            <strong>Hands-On Practice:</strong> <span id="missionExercise"></span>
-          </div>
-
-          <!-- AI Tutor Helpers (Hidden when LLM disabled) -->
-          <div class="tutor-box llm-only hidden" id="tutorInteractiveBox">
-            <div class="row-actions">
-              <button id="teachMeBtn" class="btn btn-violet btn-sm" type="button">✨ Explain Using My Stack</button>
-              <button id="splitSubTopicsBtn" class="btn btn-outline btn-sm" type="button">🌿 Split into Sub-Steps</button>
-            </div>
-            <div class="inline-form">
-              <input type="text" id="tutorQuestionInput" placeholder="Ask a question about this topic..." />
-              <button id="askTutorBtn" class="btn btn-blue btn-sm" type="button">Ask</button>
-            </div>
-            <div id="teachOutput" class="teach-output hidden"></div>
+          <div id="missionExplanation" class="lesson-prose"></div>
+          <div id="missionCodeWrap" class="code-section">
+            <span class="section-label">EXAMPLE</span>
+            <pre class="code-box"><code id="missionCode"></code></pre>
           </div>
         </div>
 
-        <!-- TRY CODE TAB (Swift Playgrounds-style) -->
+        <!-- STEP 2: PRACTICE / TRY CODE (Hands-On Challenge Lives Only Here) -->
         <div id="tabPanelPlayground" class="tab-panel hidden">
           <div class="exercise-box">
-            <strong>Challenge:</strong> <span id="playgroundChallengeText"></span>
+            <span class="section-label" style="color:inherit; opacity:0.8">HANDS-ON CHALLENGE</span>
+            <div id="playgroundChallengeText" style="margin-top:0.25rem"></div>
           </div>
-          <div class="pg-wrap">
+          <div id="playgroundEditorWrap" class="pg-wrap">
             <div class="pg-bar">
               <span id="pgLangBadge" class="muted">Playground</span>
               <div class="row-actions">
@@ -223,14 +241,15 @@
           <div id="playgroundConsole" class="pg-console hidden"></div>
         </div>
 
-        <!-- QUIZ TAB -->
+        <!-- STEP 3: QUICK CHECK QUIZ -->
         <div id="tabPanelQuiz" class="tab-panel hidden">
-          <button id="generateQuizBtn" class="btn btn-violet" type="button" style="width:100%">🧪 Start 2-Question Check</button>
+          <p class="muted">Test your understanding with 2 quick questions before completing this step.</p>
+          <button id="generateQuizBtn" class="btn btn-violet btn-full" type="button">🧪 Start 2-Question Check</button>
           <div id="quizContainer" class="stack-list"></div>
         </div>
       </div>
 
-      <!-- Sticky Single Primary Action Footer -->
+      <!-- Guided Footer Navigation + Complete Action -->
       <div class="sheet-footer" id="missionFooter"></div>
     </div>
   </div>

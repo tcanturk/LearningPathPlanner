@@ -433,39 +433,129 @@ body {
   gap: 0.6rem;
 }
 
-/* Segmented Tabs inside Lesson Sheet */
-.segmented-tabs {
+/* 1 -> 2 -> 3 Guided Stepper Bar inside Lesson Sheet */
+.sheet-header-left { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+
+.lesson-stepper {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.65rem 1.15rem;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 0.25rem;
-  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
 }
-.seg-btn {
-  flex: 1;
+
+.step-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-muted);
   font-size: 0.82rem;
   font-weight: 700;
-  padding: 0.5rem 0.5rem;
-  border-radius: 9px;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
-.seg-btn.active { background: var(--surface-card); color: var(--text); }
+.step-tab:hover { color: var(--text); }
+.step-tab.active {
+  background: rgba(46, 160, 243, 0.14);
+  border-color: rgba(46, 160, 243, 0.45);
+  color: var(--blue);
+}
+.step-tab.done-step { color: var(--emerald); }
 
-.tab-panel { display: flex; flex-direction: column; gap: 0.8rem; }
+.step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.step-tab.active .step-num {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+.step-tab.done-step .step-num {
+  background: var(--emerald);
+  border-color: var(--emerald);
+  color: #ffffff;
+}
+
+.step-divider {
+  flex: 1;
+  height: 2px;
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.lesson-heading { display: flex; flex-direction: column; gap: 0.3rem; }
+.lesson-prose { display: flex; flex-direction: column; gap: 0.6rem; }
+.lesson-lead {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+}
+.lesson-points {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.code-section { display: flex; flex-direction: column; gap: 0.35rem; }
+.section-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tab-panel { display: flex; flex-direction: column; gap: 1rem; }
 .body-copy { margin: 0; font-size: 0.9rem; line-height: 1.55; color: var(--text); }
+
+/* Collapsible Ask AI Helper Drawer */
+.ai-drawer {
+  background: var(--surface-card);
+  border: 1px solid var(--violet);
+  border-radius: 14px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.ai-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+}
 
 .code-box {
   margin: 0;
   background: var(--surface-code);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0.85rem;
+  border-radius: 12px;
+  padding: 0.9rem;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 0.8rem;
+  line-height: 1.5;
   color: #93c5fd;
   white-space: pre-wrap;
   word-break: break-word;
@@ -474,27 +564,21 @@ body {
 .exercise-box {
   background: rgba(16, 185, 129, 0.12);
   border: 1px solid rgba(16, 185, 129, 0.4);
-  border-radius: 10px;
-  padding: 0.75rem 0.9rem;
-  font-size: 0.85rem;
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
   color: #a7f3d0;
 }
 [data-theme="light"] .exercise-box { color: #065f46; }
 
-.tutor-box {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
-}
-
 .teach-output {
-  background: var(--surface-card);
-  border: 1px solid var(--violet);
-  border-radius: 12px;
-  padding: 0.85rem;
-  font-size: 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.8rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
