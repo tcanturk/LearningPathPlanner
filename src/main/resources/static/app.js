@@ -12,6 +12,8 @@ const state = {
   collapsedUnits: new Set(),
   expandedNodes: new Set(),
   activeModalContext: null,
+  coachChatHistory: [],
+  tutorChatHistory: [],
   llmEnabled: false,
   llmProvider: "deepseek",
   llmModel: "deepseek-chat"
@@ -125,6 +127,9 @@ function signOut() {
   state.currentGaps = null;
   state.currentPathResponse = null;
   state.expandedNodes.clear();
+  state.coachChatHistory = [];
+  state.tutorChatHistory = [];
+  document.getElementById("coachOutput").innerHTML = "";
   document.getElementById("profileMenuBtn").textContent = "👤 User ▾";
   document.getElementById("questTiers").innerHTML = "";
   openAuthGate();
@@ -147,6 +152,8 @@ async function loadProfiles(selectId = null) {
 
 async function selectProfile(profileId) {
   state.activeProfileId = profileId;
+  state.coachChatHistory = [];
+  document.getElementById("coachOutput").innerHTML = "";
   const profile = state.profiles.find(p => p.id === profileId);
   document.getElementById("profileMenuBtn").textContent = `👤 ${profile?.name || "User"} ▾`;
   await refreshGapsAndPath(false);
@@ -582,6 +589,7 @@ function renderLessonSheet(step, topic, siblingList, parentTopicId) {
   document.getElementById("teachOutput").classList.add("hidden");
   document.getElementById("tutorQuestionInput").value = "";
   document.getElementById("quizContainer").innerHTML = "";
+  state.tutorChatHistory = [];
 
   setLessonStep(1);
   document.getElementById("questMissionModal").classList.remove("hidden");
@@ -606,26 +614,49 @@ window.toggleTopicDone = async (stepId, topicTitle, markDone) => {
   showToast(markDone ? "Nice work! +25 XP ✓" : "Step reset");
 };
 
-/* ---------- AI Learning Actions ---------- */
+/* ---------- AI Learning Actions (Profile Brief + Chat History) ---------- */
 async function runTeachMe(question = null) {
   const ctx = state.activeModalContext;
   if (!ctx || !state.activeProfileId) return;
   const out = document.getElementById("teachOutput");
   out.classList.remove("hidden");
-  out.innerHTML = `<p class="muted">Preparing personalized explanation...</p>`;
+  const historyPayload = state.tutorChatHistory.slice(-6);
   try {
     const resp = await withAiMachine(`TEACHING "${ctx.topic.title.toUpperCase()}"...`, () =>
       api(`/api/agent/teach/${state.activeProfileId}/${ctx.step.id}`, {
         method: "POST",
-        body: JSON.stringify({ topicTitle: ctx.topic.title, question })
+        body: JSON.stringify({
+          topicTitle: ctx.topic.title,
+          question,
+          history: historyPayload
+        })
       })
     );
+    const userLabel = question || `Explain ${ctx.topic.title} using my stack`;
+    const replySummary = resp.answerToQuestion || resp.explanation;
+    state.tutorChatHistory.push(
+      { role: "user", text: userLabel },
+      { role: "assistant", text: replySummary }
+    );
+    document.getElementById("tutorQuestionInput").value = "";
+
+    const priorTurns = state.tutorChatHistory.slice(0, -2);
+    const priorHtml = priorTurns.length > 0
+      ? `<div class="chat-history-mini">${priorTurns.map(t => `
+          <div class="chat-bubble ${t.role === "user" ? "is-user" : "is-ai"}">${escapeHtml(t.text)}</div>
+        `).join("")}</div>`
+      : "";
+
     out.innerHTML = `
-      <strong>✨ From your stack (${escapeHtml(resp.source)})</strong>
-      <p>${escapeHtml(resp.analogyFromKnown)}</p>
-      <p>${escapeHtml(resp.explanation)}</p>
-      ${resp.codeExample ? `<pre class="code-box"><code>${escapeHtml(resp.codeExample)}</code></pre>` : ""}
-      ${resp.answerToQuestion ? `<div class="exercise-box"><strong>Answer:</strong> ${escapeHtml(resp.answerToQuestion)}</div>` : ""}
+      ${priorHtml}
+      <div class="chat-bubble is-user">${escapeHtml(userLabel)}</div>
+      <div class="chat-bubble is-ai">
+        <strong>✨ ${escapeHtml(resp.source)}${resp.fallbackUsed ? " (offline)" : ""}</strong>
+        ${resp.answerToQuestion ? `<p style="margin:0.35rem 0"><strong>Answer:</strong> ${escapeHtml(resp.answerToQuestion)}</p>` : ""}
+        <p style="margin:0.35rem 0">${escapeHtml(resp.analogyFromKnown)}</p>
+        <p style="margin:0.35rem 0">${escapeHtml(resp.explanation)}</p>
+        ${resp.codeExample ? `<pre class="code-box" style="margin-top:0.4rem"><code>${escapeHtml(resp.codeExample)}</code></pre>` : ""}
+      </div>
     `;
   } catch (err) {
     out.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
@@ -754,22 +785,41 @@ window.quickCoachPrompt = (text) => {
 
 async function askCoach() {
   if (!state.activeProfileId) return;
+  const input = document.getElementById("coachQuestionInput");
+  const question = input.value.trim() || null;
   const out = document.getElementById("coachOutput");
-  out.innerHTML = `<div class="panel"><p class="muted">Thinking...</p></div>`;
+  const historyPayload = state.coachChatHistory.slice(-6);
   try {
     const resp = await withAiMachine("COACH IS THINKING...", () =>
       api("/api/agent/recommend", {
         method: "POST",
         body: JSON.stringify({
           profileId: state.activeProfileId,
-          focusQuestion: document.getElementById("coachQuestionInput").value.trim() || null
+          focusQuestion: question,
+          history: historyPayload
         })
       })
     );
+    const userLabel = question || "Review my profile & suggest next steps";
+    state.coachChatHistory.push(
+      { role: "user", text: userLabel },
+      { role: "assistant", text: resp.summary }
+    );
+    input.value = "";
+
+    const threadHtml = state.coachChatHistory.map(t => `
+      <div class="chat-bubble ${t.role === "user" ? "is-user" : "is-ai"}">
+        ${t.role === "assistant" ? `<strong>🤖 Coach</strong><div style="margin-top:0.2rem">${escapeHtml(t.text)}</div>` : escapeHtml(t.text)}
+      </div>
+    `).join("");
+
     out.innerHTML = `
       <div class="panel">
-        <strong>✨ Coach Summary (${escapeHtml(resp.source)})</strong>
-        <p class="body-copy">${escapeHtml(resp.summary)}</p>
+        <div class="panel-head">
+          <strong>💬 Conversation (with Profile Brief)</strong>
+          <button class="btn btn-ghost btn-sm" type="button" onclick="clearCoachChat()">Clear</button>
+        </div>
+        <div class="stack-list">${threadHtml}</div>
       </div>
       ${resp.advice.map(a => `
         <div class="panel">
@@ -783,6 +833,11 @@ async function askCoach() {
     out.innerHTML = `<div class="panel"><p class="muted">${escapeHtml(err.message)}</p></div>`;
   }
 }
+
+window.clearCoachChat = () => {
+  state.coachChatHistory = [];
+  document.getElementById("coachOutput").innerHTML = "";
+};
 
 /* ---------- 2-Step Onboarding Wizard ---------- */
 function populateSkillPickers() {
@@ -1061,6 +1116,13 @@ function bindEvents() {
     const q = document.getElementById("tutorQuestionInput").value.trim();
     if (q) runTeachMe(q);
   });
+  document.getElementById("tutorQuestionInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const q = e.target.value.trim();
+      if (q) runTeachMe(q);
+    }
+  });
   document.getElementById("pgRunBtn").addEventListener("click", runPlaygroundEvaluate);
   document.getElementById("pgResetBtn").addEventListener("click", () => {
     const ctx = state.activeModalContext;
@@ -1068,6 +1130,12 @@ function bindEvents() {
   });
   document.getElementById("generateQuizBtn").addEventListener("click", runGenerateQuiz);
   document.getElementById("askCoachBtn").addEventListener("click", askCoach);
+  document.getElementById("coachQuestionInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      askCoach();
+    }
+  });
 }
 
 async function init() {

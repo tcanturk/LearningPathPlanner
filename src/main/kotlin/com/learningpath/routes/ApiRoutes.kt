@@ -103,7 +103,7 @@ fun Application.configureRouting(
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
                 val gaps = service.analyzeGaps(req.profileId)
                 val path = service.generateOrGetPath(req.profileId)
-                val recommendation = agentService.recommend(profile, gaps, path, req.focusQuestion)
+                val recommendation = agentService.recommend(profile, gaps, path, req.focusQuestion, req.history)
                 call.respond(recommendation)
             }
 
@@ -166,12 +166,12 @@ fun Application.configureRouting(
                     ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing stepId"))
                 val profile = service.getProfile(profileId)
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
-                val path = service.generateOrGetPath(profileId).path
-                val step = path.steps.firstOrNull { it.id == stepId }
+                val pathResp = service.generateOrGetPath(profileId)
+                val step = pathResp.path.steps.firstOrNull { it.id == stepId }
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
                 val req = runCatching { call.receive<TopicBreakdownRequest>() }.getOrDefault(TopicBreakdownRequest())
                 val coreTopics = service.coreTopicsFor(step.skillId)
-                val tutorResp = agentService.explainSkillTopics(profile, step, req.focusTopic, coreTopics)
+                val tutorResp = agentService.explainSkillTopics(profile, step, req.focusTopic, coreTopics, pathResp)
                 val updatedPath = if (tutorResp.subTopics.isNotEmpty() && (!tutorResp.fallbackUsed || step.coreTopics.isEmpty() || req.parentTopicId != null)) {
                     service.saveGeneratedSubTopics(profileId, stepId, tutorResp.subTopics, req.parentTopicId)
                 } else {
@@ -187,10 +187,11 @@ fun Application.configureRouting(
                     ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing stepId"))
                 val profile = service.getProfile(profileId)
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
-                val step = service.generateOrGetPath(profileId).path.steps.firstOrNull { it.id == stepId }
+                val pathResp = service.generateOrGetPath(profileId)
+                val step = pathResp.path.steps.firstOrNull { it.id == stepId }
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
                 val req = call.receive<TeachTopicRequest>()
-                call.respond(agentService.teachTopic(profile, step, req))
+                call.respond(agentService.teachTopic(profile, step, req, pathResp))
             }
 
             post("/agent/playground/{profileId}/{stepId}") {
@@ -200,10 +201,11 @@ fun Application.configureRouting(
                     ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing stepId"))
                 val profile = service.getProfile(profileId)
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
-                val step = service.generateOrGetPath(profileId).path.steps.firstOrNull { it.id == stepId }
+                val pathResp = service.generateOrGetPath(profileId)
+                val step = pathResp.path.steps.firstOrNull { it.id == stepId }
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
                 val req = call.receive<PlaygroundEvaluateRequest>()
-                call.respond(agentService.evaluatePlayground(profile, step, req))
+                call.respond(agentService.evaluatePlayground(profile, step, req, pathResp))
             }
 
             post("/agent/quiz/{profileId}/{stepId}") {
@@ -213,10 +215,11 @@ fun Application.configureRouting(
                     ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing stepId"))
                 val profile = service.getProfile(profileId)
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Profile not found"))
-                val step = service.generateOrGetPath(profileId).path.steps.firstOrNull { it.id == stepId }
+                val pathResp = service.generateOrGetPath(profileId)
+                val step = pathResp.path.steps.firstOrNull { it.id == stepId }
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
                 val req = runCatching { call.receive<TopicBreakdownRequest>() }.getOrDefault(TopicBreakdownRequest())
-                call.respond(agentService.generateQuiz(profile, step, req.focusTopic ?: step.skillName))
+                call.respond(agentService.generateQuiz(profile, step, req.focusTopic ?: step.skillName, pathResp))
             }
         }
     }

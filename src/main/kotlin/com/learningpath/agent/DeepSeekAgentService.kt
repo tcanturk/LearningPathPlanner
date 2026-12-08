@@ -173,20 +173,25 @@ class DeepSeekAgentService(
             val byNameLower = catalog.associateBy { it.name.lowercase() }
             val mappedSkills = parsed.skills.mapNotNull { s ->
                 val name = s.name.trim()
-                if (name.isEmpty()) return@mapNotNull null
+                if (name.isEmpty() || name.length > 60) return@mapNotNull null
                 val matched = byNameLower[name.lowercase()]
                 val level = runCatching { SkillLevel.valueOf(s.level.uppercase()) }.getOrDefault(SkillLevel.INTERMEDIATE)
                 UserSkillInput(
                     skillId = matched?.id,
                     name = matched?.name ?: name,
                     level = level,
-                    yearsExperience = s.yearsExperience.coerceAtLeast(0.0)
+                    yearsExperience = s.yearsExperience.coerceIn(0.0, 50.0)
                 )
             }.distinctBy { it.skillId?.toString() ?: it.name.lowercase() }
 
+            val summary = parsed.experienceSummary.trim()
+            if (summary.isBlank() && mappedSkills.isEmpty()) {
+                error("LLM returned empty skill extraction payload")
+            }
+
             ExtractedProfileDraft(
                 source = llmProvider.providerName,
-                experienceSummary = parsed.experienceSummary.trim(),
+                experienceSummary = summary,
                 skills = mappedSkills,
                 fallbackUsed = false
             )
@@ -221,20 +226,24 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         val userPrompt = buildString {
-            appendLine("Learner: ${profile.name} (${profile.experienceSummary.ifBlank { "No summary" }})")
-            appendLine("Goal (${profile.goal.type}): ${profile.goal.title}")
-            appendLine("Known: ${gapAnalysis.knownSkills.joinToString(", ").ifBlank { "None" }}")
+            appendLine(buildProfileBrief(profile, gapAnalysis = gapAnalysis))
             appendLine("Missing with 0-1 similarity: ${activeGaps.joinToString(", ") { "${it.name} (${it.similarityScore})" }}")
         }
 
         return try {
             val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<LlmGapInsightsPayload>(cleanJson(content))
+            val summary = parsed.summary.trim()
+            if (summary.isBlank()) error("LLM returned empty gap insight summary")
             GapInsightsResponse(
                 source = llmProvider.providerName,
                 model = llmProvider.modelName,
-                summary = parsed.summary,
-                suggestedSkills = parsed.suggestedSkills.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(4),
+                summary = summary,
+                suggestedSkills = parsed.suggestedSkills
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && it.length <= 50 }
+                    .distinct()
+                    .take(4),
                 fallbackUsed = false
             )
         } catch (e: Exception) {
@@ -271,8 +280,8 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         val userPrompt = buildString {
-            appendLine("Learner: ${profile.name}, Background: ${profile.experienceSummary.ifBlank { "General" }}")
-            appendLine("Goal: ${profile.goal.title}")
+            appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
+            appendLine("Current roadmap steps:")
             pathResponse.path.steps.forEach { step ->
                 appendLine("- ${step.skillName} (similarity=${step.similarityScore}, hours=${step.estimatedHours}, prereqs=${step.prerequisiteNames})")
             }
@@ -281,14 +290,25 @@ class DeepSeekAgentService(
         return try {
             val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<LlmRoadmapPayload>(cleanJson(content))
+            val summary = parsed.summary.trim()
+            if (summary.isBlank()) error("LLM returned empty roadmap refinement summary")
+            val sanitizedRefinements = parsed.refinements.mapNotNull { item ->
+                val name = item.skillName.trim()
+                if (name.isEmpty()) return@mapNotNull null
+                item.copy(
+                    skillName = name,
+                    estimatedHours = item.estimatedHours?.coerceIn(1, 40),
+                    milestoneNote = item.milestoneNote?.trim()?.take(240)?.takeIf { it.isNotEmpty() }
+                )
+            }
             val resp = RoadmapRefineResponse(
                 source = llmProvider.providerName,
                 model = llmProvider.modelName,
-                summary = parsed.summary,
+                summary = summary,
                 updatedPath = pathResponse,
                 fallbackUsed = false
             )
-            resp to parsed.refinements
+            resp to sanitizedRefinements
         } catch (e: Exception) {
             val resp = RoadmapRefineResponse(
                 source = "fallback",
@@ -306,7 +326,8 @@ class DeepSeekAgentService(
         profile: UserProfile,
         step: LearningStep,
         focusTopic: String?,
-        staticCoreTopics: List<SubTopicLesson> = emptyList()
+        staticCoreTopics: List<SubTopicLesson> = emptyList(),
+        pathResponse: LearningPathResponse? = null
     ): TopicBreakdownResponse {
         if (!llmProvider.isConfigured()) {
             return topicBreakdownFallback(step, focusTopic, staticCoreTopics, "${llmProvider.providerName} API key is not configured; using structured topic catalog.")
@@ -330,9 +351,7 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         val userPrompt = buildString {
-            appendLine("Learner: ${profile.name}")
-            appendLine("Background: ${profile.experienceSummary.ifBlank { "General developer" }}")
-            appendLine("Known skills: ${profile.currentSkills.joinToString(", ") { "${it.name} (${it.level})" }.ifBlank { "None" }}")
+            appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
             appendLine("Target skill to learn & break down: ${step.skillName}")
             appendLine("Prerequisites: ${step.prerequisiteNames.ifEmpty { listOf("None") }.joinToString(", ")}")
             appendLine("Already completed sub-topics: ${step.completedSubTopics.ifEmpty { listOf("None") }.joinToString(", ")}")
@@ -347,12 +366,27 @@ class DeepSeekAgentService(
         return try {
             val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<DeepSeekTopicBreakdown>(cleanJson(content))
+            val validTopics = parsed.subTopics
+                .map {
+                    it.copy(
+                        title = it.title.trim(),
+                        explanation = it.explanation.trim(),
+                        example = it.example.trim(),
+                        practiceTask = it.practiceTask.trim()
+                    )
+                }
+                .filter { it.title.isNotEmpty() && it.explanation.isNotEmpty() }
+                .take(6)
+            val summary = parsed.summary.trim()
+            if (summary.isBlank() || validTopics.isEmpty()) {
+                error("LLM returned empty topic breakdown")
+            }
             TopicBreakdownResponse(
                 source = llmProvider.providerName,
                 model = llmProvider.modelName,
                 skillName = step.skillName,
-                summary = parsed.summary,
-                subTopics = parsed.subTopics,
+                summary = summary,
+                subTopics = validTopics,
                 fallbackUsed = false
             )
         } catch (e: Exception) {
@@ -369,7 +403,8 @@ class DeepSeekAgentService(
         profile: UserProfile,
         gapAnalysis: GapAnalysisResult,
         pathResponse: LearningPathResponse,
-        focusQuestion: String?
+        focusQuestion: String?,
+        history: List<ChatTurn> = emptyList()
     ): AgentPlanResponse {
         if (!llmProvider.isConfigured()) {
             return buildFallback(
@@ -380,7 +415,7 @@ class DeepSeekAgentService(
             )
         }
 
-        val prompt = buildPrompt(profile, gapAnalysis, pathResponse, focusQuestion)
+        val prompt = buildPrompt(profile, gapAnalysis, pathResponse, focusQuestion, history)
         val systemPrompt = """
             You are an expert technical learning coach / Quest Giver with full access to the learner's pre-saved profile, 0-1 gap similarity scores, and active Quest Map.
             Respond ONLY with valid JSON matching this schema:
@@ -400,11 +435,24 @@ class DeepSeekAgentService(
         return try {
             val content = llmProvider.completeJson(systemPrompt, prompt)
             val parsed = json.decodeFromString<DeepSeekStructuredPlan>(cleanJson(content))
+            val summary = parsed.summary.trim()
+            val validAdvice = parsed.advice
+                .map {
+                    it.copy(
+                        skillName = it.skillName.trim(),
+                        whyItMatters = it.whyItMatters.trim(),
+                        miniProject = it.miniProject.trim(),
+                        resources = it.resources.map { r -> r.trim() }.filter { r -> r.isNotEmpty() }
+                    )
+                }
+                .filter { it.skillName.isNotEmpty() && it.whyItMatters.isNotEmpty() }
+                .take(6)
+            if (summary.isBlank()) error("LLM returned empty coach summary")
             AgentPlanResponse(
                 source = llmProvider.providerName,
                 model = llmProvider.modelName,
-                summary = parsed.summary,
-                advice = parsed.advice,
+                summary = summary,
+                advice = validAdvice,
                 fallbackUsed = false,
                 fallbackReason = null
             )
@@ -421,7 +469,8 @@ class DeepSeekAgentService(
     suspend fun teachTopic(
         profile: UserProfile,
         step: LearningStep,
-        request: TeachTopicRequest
+        request: TeachTopicRequest,
+        pathResponse: LearningPathResponse? = null
     ): TeachTopicResponse {
         val knownSummary = profile.currentSkills.joinToString(", ") { "${it.name} (${it.level.name.lowercase()})" }
             .ifBlank { "general programming" }
@@ -432,7 +481,7 @@ class DeepSeekAgentService(
         val systemPrompt = """
             You are an interactive coding tutor like Swift Playgrounds.
             Teach the requested topic using a clear analogy from the learner's known skills, a concise explanation,
-            a short runnable code example, and 2 common pitfalls. If the learner asked a question, answer it directly.
+            a short runnable code example, and 2 common pitfalls. If the learner asked a question or continued a chat, answer it directly in context.
             Respond ONLY with valid JSON:
             {
               "analogyFromKnown": "1-2 sentence analogy comparing to learner's known stack",
@@ -444,25 +493,33 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         val userPrompt = buildString {
-            appendLine("Learner: ${profile.name}, Known skills: $knownSummary")
-            appendLine("Target skill: ${step.skillName}")
+            appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
+            appendLine("Target skill: ${step.skillName} (similarity=${step.similarityScore})")
             appendLine("Topic to teach: ${request.topicTitle}")
+            val chatCtx = formatChatHistory(request.history)
+            if (chatCtx.isNotBlank()) {
+                appendLine(chatCtx)
+            }
             if (!request.question.isNullOrBlank()) {
-                appendLine("Learner's question: ${request.question}")
+                appendLine("Learner's latest question: ${request.question.trim()}")
             }
         }
 
         return try {
             val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<LlmTeachPayload>(cleanJson(content))
+            val explanation = parsed.explanation.trim()
+            if (explanation.isBlank()) error("LLM returned empty lesson explanation")
             TeachTopicResponse(
                 source = llmProvider.providerName,
                 model = llmProvider.modelName,
-                analogyFromKnown = parsed.analogyFromKnown,
-                explanation = parsed.explanation,
-                codeExample = parsed.codeExample,
-                commonPitfalls = parsed.commonPitfalls,
-                answerToQuestion = parsed.answerToQuestion,
+                analogyFromKnown = parsed.analogyFromKnown.trim().ifBlank {
+                    "Relate ${request.topicTitle} in ${step.skillName} to patterns you know from $knownSummary."
+                },
+                explanation = explanation,
+                codeExample = parsed.codeExample.trim(),
+                commonPitfalls = parsed.commonPitfalls.map { it.trim() }.filter { it.isNotEmpty() }.take(4),
+                answerToQuestion = parsed.answerToQuestion?.trim()?.takeIf { it.isNotEmpty() },
                 fallbackUsed = false
             )
         } catch (e: Exception) {
@@ -473,7 +530,8 @@ class DeepSeekAgentService(
     suspend fun evaluatePlayground(
         profile: UserProfile,
         step: LearningStep,
-        request: PlaygroundEvaluateRequest
+        request: PlaygroundEvaluateRequest,
+        pathResponse: LearningPathResponse? = null
     ): PlaygroundEvaluateResponse {
         val code = request.userCode.trim()
         if (code.length < 8) {
@@ -495,7 +553,7 @@ class DeepSeekAgentService(
         val systemPrompt = """
             You are an interactive code playground evaluator (like Swift Playgrounds live feedback).
             Do NOT execute untrusted code — mentally trace the learner's code for the given exercise, simulate its console output,
-            judge whether it solves the exercise (passed: true/false), give encouraging mentor feedback, a hint if not passed,
+            judge whether it solves the exercise (passed: true/false), give encouraging mentor feedback tailored to their background, a hint if not passed,
             and an optional short improvedSnippet.
             Respond ONLY with valid JSON:
             {
@@ -508,6 +566,7 @@ class DeepSeekAgentService(
         """.trimIndent()
 
         val userPrompt = buildString {
+            appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
             appendLine("Target skill: ${step.skillName} | Topic: ${request.topicTitle}")
             appendLine("Exercise: ${request.exercisePrompt}")
             appendLine("Learner's code:")
@@ -517,14 +576,16 @@ class DeepSeekAgentService(
         return try {
             val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<LlmPlaygroundPayload>(cleanJson(content))
+            val feedback = parsed.feedback.trim()
+            if (feedback.isBlank()) error("LLM returned empty playground feedback")
             PlaygroundEvaluateResponse(
                 source = llmProvider.providerName,
                 model = llmProvider.modelName,
                 passed = parsed.passed,
-                simulatedOutput = parsed.simulatedOutput,
-                feedback = parsed.feedback,
-                hint = parsed.hint,
-                improvedSnippet = parsed.improvedSnippet,
+                simulatedOutput = parsed.simulatedOutput.trim().ifBlank { "(no console output)" },
+                feedback = feedback,
+                hint = parsed.hint?.trim()?.takeIf { it.isNotEmpty() },
+                improvedSnippet = parsed.improvedSnippet?.trim()?.takeIf { it.isNotEmpty() },
                 fallbackUsed = false
             )
         } catch (e: Exception) {
@@ -535,7 +596,8 @@ class DeepSeekAgentService(
     suspend fun generateQuiz(
         profile: UserProfile,
         step: LearningStep,
-        topicTitle: String
+        topicTitle: String,
+        pathResponse: LearningPathResponse? = null
     ): TopicQuizResponse {
         if (!llmProvider.isConfigured()) {
             return quizFallback(step, topicTitle, "${llmProvider.providerName} API key not configured.")
@@ -557,12 +619,24 @@ class DeepSeekAgentService(
             }
         """.trimIndent()
 
-        val userPrompt = "Skill: ${step.skillName}\nTopic: $topicTitle\nLearner known skills: ${profile.currentSkills.joinToString(", ") { it.name }}"
+        val userPrompt = buildString {
+            appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
+            appendLine("Target skill: ${step.skillName}")
+            appendLine("Topic for quick quiz: $topicTitle")
+        }
 
         return try {
             val content = llmProvider.completeJson(systemPrompt, userPrompt)
             val parsed = json.decodeFromString<LlmQuizPayload>(cleanJson(content))
-            val valid = parsed.questions.filter { it.options.size >= 2 && it.correctIndex in it.options.indices }
+            val valid = parsed.questions
+                .map { q ->
+                    q.copy(
+                        question = q.question.trim(),
+                        options = q.options.map { it.trim() }.filter { it.isNotEmpty() },
+                        explanation = q.explanation.trim().ifBlank { "Review the lesson example for details." }
+                    )
+                }
+                .filter { it.question.isNotEmpty() && it.options.size in 2..5 && it.correctIndex in it.options.indices }
             if (valid.isEmpty()) error("No valid quiz questions returned")
             TopicQuizResponse(
                 source = llmProvider.providerName,
@@ -656,11 +730,80 @@ class DeepSeekAgentService(
         fallbackReason = reason
     )
 
-    private fun cleanJson(content: String): String = content
-        .removePrefix("```json")
-        .removePrefix("```")
-        .removeSuffix("```")
-        .trim()
+    internal fun buildProfileBrief(
+        profile: UserProfile,
+        gapAnalysis: GapAnalysisResult? = null,
+        pathResponse: LearningPathResponse? = null
+    ): String {
+        val knownSkills = if (profile.currentSkills.isEmpty()) {
+            "None listed"
+        } else {
+            profile.currentSkills.joinToString(", ") { "${it.name} (${it.level.name.lowercase()}, ${it.yearsExperience}y)" }
+        }
+        return buildString {
+            appendLine("=== LEARNER PROFILE BRIEF ===")
+            appendLine("Learner: ${profile.name}")
+            if (profile.experienceSummary.isNotBlank()) {
+                appendLine("Background: ${profile.experienceSummary.trim()}")
+            }
+            appendLine("Known skills: $knownSkills")
+            appendLine("Goal (${profile.goal.type}): ${profile.goal.title}")
+            if (gapAnalysis != null) {
+                val activeGaps = gapAnalysis.missingSkills.filter { !it.excluded }.take(6)
+                if (activeGaps.isNotEmpty()) {
+                    appendLine("Gap readiness: ${activeGaps.joinToString(", ") { "${it.name} ${(it.similarityScore * 100).toInt()}%" }}")
+                }
+                if (gapAnalysis.bridgeRecommendations.isNotEmpty()) {
+                    appendLine("Ecosystem bridges: ${gapAnalysis.bridgeRecommendations.joinToString(", ") { it.skillName }}")
+                }
+            }
+            if (pathResponse != null) {
+                val completedNames = pathResponse.path.steps
+                    .filter { it.status == StepStatus.DONE }
+                    .map { it.skillName }
+                appendLine(
+                    "Progress: ${pathResponse.progress.completionPercent}% " +
+                        "(${pathResponse.progress.completedSteps}/${pathResponse.progress.totalSteps} units done)"
+                )
+                if (completedNames.isNotEmpty()) {
+                    appendLine("Completed units: ${completedNames.joinToString(", ")}")
+                }
+                pathResponse.progress.nextStep?.let { next ->
+                    appendLine("Current focus unit: ${next.skillName}")
+                }
+            }
+            append("=============================")
+        }
+    }
+
+    private fun formatChatHistory(history: List<ChatTurn>): String {
+        val recent = history
+            .mapNotNull { turn ->
+                val text = turn.text.trim().take(400)
+                if (text.isEmpty()) return@mapNotNull null
+                val roleLabel = if (turn.role.equals("assistant", ignoreCase = true)) "AI" else "Learner"
+                "$roleLabel: $text"
+            }
+            .takeLast(6)
+        if (recent.isEmpty()) return ""
+        return "Recent conversation:\n" + recent.joinToString("\n")
+    }
+
+    internal fun cleanJson(content: String): String {
+        val stripped = content.trim()
+            .removePrefix("```json")
+            .removePrefix("```JSON")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val firstBrace = stripped.indexOf('{')
+        val lastBrace = stripped.lastIndexOf('}')
+        return if (firstBrace >= 0 && lastBrace > firstBrace) {
+            stripped.substring(firstBrace, lastBrace + 1).trim()
+        } else {
+            stripped
+        }
+    }
 
     private fun gapInsightsFallback(
         profile: UserProfile,
@@ -746,17 +889,9 @@ class DeepSeekAgentService(
         profile: UserProfile,
         gapAnalysis: GapAnalysisResult,
         pathResponse: LearningPathResponse,
-        focusQuestion: String?
+        focusQuestion: String?,
+        history: List<ChatTurn> = emptyList()
     ): String {
-        val currentSkillsText = if (profile.currentSkills.isEmpty()) {
-            "None listed"
-        } else {
-            profile.currentSkills.joinToString(", ") { "${it.name} (${it.level.name}, ${it.yearsExperience}y)" }
-        }
-        val gapScoresText = gapAnalysis.missingSkills
-            .filter { !it.excluded }
-            .take(6)
-            .joinToString(", ") { "${it.name}: ${(it.similarityScore * 100).toInt()}% readiness" }
         val remainingSteps = pathResponse.path.steps
             .filter { it.status != StepStatus.DONE && it.status != StepStatus.SKIPPED }
             .take(6)
@@ -765,18 +900,15 @@ class DeepSeekAgentService(
             }
 
         return buildString {
-            appendLine("Learner: ${profile.name}")
-            if (profile.experienceSummary.isNotBlank()) {
-                appendLine("Background: ${profile.experienceSummary}")
-            }
-            appendLine("Goal (${profile.goal.type}): ${profile.goal.title}")
-            appendLine("Current skills: $currentSkillsText")
-            appendLine("Gap readiness scores: ${gapScoresText.ifBlank { "All covered" }}")
-            appendLine("Progress: ${pathResponse.progress.completionPercent}% complete")
+            appendLine(buildProfileBrief(profile, gapAnalysis, pathResponse))
             appendLine("Upcoming steps:")
             appendLine(remainingSteps.ifBlank { "- All steps completed!" })
+            val chatCtx = formatChatHistory(history)
+            if (chatCtx.isNotBlank()) {
+                appendLine(chatCtx)
+            }
             if (!focusQuestion.isNullOrBlank()) {
-                appendLine("Learner's question: $focusQuestion")
+                appendLine("Learner's latest question: ${focusQuestion.trim()}")
             }
             appendLine("Provide concise, practical advice and a mini-project for up to 4 upcoming steps.")
         }

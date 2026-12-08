@@ -6,6 +6,7 @@ import com.learningpath.model.*
 import com.learningpath.repository.ProfileStorageRepository
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
+import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.config.*
@@ -545,5 +546,413 @@ class ApplicationTest {
         assertFalse(quiz.fallbackUsed)
         assertEquals(1, quiz.questions.size)
         assertEquals(0, quiz.questions.first().correctIndex)
+    }
+
+    @Test
+    fun `all AI endpoints fall back cleanly on malformed non-JSON or HTTP 500 errors`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val brokenProvider = object : LlmProvider {
+            override val providerName = "broken-mock"
+            override val modelName = "mock-bad"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String =
+                "Sorry, I am a language model and I decided not to output JSON today!"
+        }
+
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                agentService = DeepSeekAgentService(llmProvider = brokenProvider)
+            )
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Ece",
+                currentSkills = listOf(UserSkillInput(skillId = 91, name = "C#", level = SkillLevel.ADVANCED, yearsExperience = 3.0)),
+                goal = LearningGoalInput(title = "Kotlin Backend", targetSkillIds = listOf(124))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+        val stepId = json.decodeFromString<LearningPathResponse>(
+            client.get("/api/profiles/${profile.id}/path").bodyAsText()
+        ).path.steps.first().id
+
+        val extract = json.decodeFromString<ExtractedProfileDraft>(
+            client.post("/api/agent/extract-skills") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(SkillExtractRequest(cvText = "Experienced with Kotlin and Docker")))
+            }.bodyAsText()
+        )
+        assertTrue(extract.fallbackUsed)
+        assertTrue(extract.skills.any { it.name == "Kotlin" })
+
+        val gapInsights = json.decodeFromString<GapInsightsResponse>(
+            client.post("/api/agent/gap-insights/${profile.id}").bodyAsText()
+        )
+        assertTrue(gapInsights.fallbackUsed)
+        assertTrue(gapInsights.summary.isNotBlank())
+
+        val roadmap = json.decodeFromString<RoadmapRefineResponse>(
+            client.post("/api/agent/roadmap/${profile.id}").bodyAsText()
+        )
+        assertTrue(roadmap.fallbackUsed)
+
+        val tutor = json.decodeFromString<TopicBreakdownResponse>(
+            client.post("/api/agent/tutor/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Coroutines")))
+            }.bodyAsText()
+        )
+        assertTrue(tutor.fallbackUsed)
+        assertTrue(tutor.subTopics.isNotEmpty())
+
+        val coach = json.decodeFromString<AgentPlanResponse>(
+            client.post("/api/agent/recommend") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id, focusQuestion = "Next step?")))
+            }.bodyAsText()
+        )
+        assertTrue(coach.fallbackUsed)
+        assertTrue(coach.advice.isNotEmpty())
+
+        val teach = json.decodeFromString<TeachTopicResponse>(
+            client.post("/api/agent/teach/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TeachTopicRequest(topicTitle = "Null Safety", question = "How does ?. work?")))
+            }.bodyAsText()
+        )
+        assertTrue(teach.fallbackUsed)
+        assertTrue(teach.explanation.isNotBlank())
+        assertNotNull(teach.answerToQuestion)
+
+        val pg = json.decodeFromString<PlaygroundEvaluateResponse>(
+            client.post("/api/agent/playground/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(PlaygroundEvaluateRequest(
+                    topicTitle = "Null Safety",
+                    exercisePrompt = "Use safe call",
+                    userCode = "val len = name?.length ?: 0\nprintln(len)"
+                )))
+            }.bodyAsText()
+        )
+        assertTrue(pg.fallbackUsed)
+        assertTrue(pg.feedback.isNotBlank())
+
+        val quiz = json.decodeFromString<TopicQuizResponse>(
+            client.post("/api/agent/quiz/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Null Safety")))
+            }.bodyAsText()
+        )
+        assertTrue(quiz.fallbackUsed)
+        assertEquals(2, quiz.questions.size)
+    }
+
+    @Test
+    fun `AI guardrails reject semantically empty or invalid payloads and clamp out-of-range values`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val quirkyProvider = object : LlmProvider {
+            override val providerName = "quirky-mock"
+            override val modelName = "mock-v2"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String = when {
+                "curriculum architect" in systemPrompt ->
+                    "Sure! Here is your JSON:\n{\"summary\":\"Clamped roadmap\",\"refinements\":[{\"skillName\":\"Kotlin\",\"estimatedHours\":999,\"milestoneNote\":\"Focus on coroutines\"}]}\nHope this helps!"
+                "extract technical skills" in systemPrompt ->
+                    """{"experienceSummary":"Dev","skills":[{"name":"Python","level":"NINJA","yearsExperience":-5.0}]}"""
+                "interactive technical tutor" in systemPrompt ->
+                    """{"summary":"Empty list","subTopics":[]}"""
+                "interactive coding tutor" in systemPrompt ->
+                    """{"analogyFromKnown":"ok","explanation":"   "}"""
+                "code playground evaluator" in systemPrompt ->
+                    """{"passed":true,"simulatedOutput":"ok","feedback":""}"""
+                "comprehension questions" in systemPrompt ->
+                    """{"questions":[{"question":"Bad Q","options":["OnlyOne"],"correctIndex":99,"explanation":""}]}"""
+                else -> """{"summary":""}"""
+            }
+        }
+
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                agentService = DeepSeekAgentService(llmProvider = quirkyProvider)
+            )
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Can",
+                goal = LearningGoalInput(title = "Kotlin", targetSkillIds = listOf(124))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+        val stepId = json.decodeFromString<LearningPathResponse>(
+            client.get("/api/profiles/${profile.id}/path").bodyAsText()
+        ).path.steps.first().id
+
+        // Prose-wrapped JSON parses cleanly AND clamps estimatedHours=999 -> 40
+        val roadmap = json.decodeFromString<RoadmapRefineResponse>(
+            client.post("/api/agent/roadmap/${profile.id}").bodyAsText()
+        )
+        assertFalse(roadmap.fallbackUsed)
+        assertEquals(40, roadmap.updatedPath.path.steps.first { it.skillName == "Kotlin" }.estimatedHours)
+
+        // Unknown skill level -> INTERMEDIATE and negative years -> 0.0
+        val extract = json.decodeFromString<ExtractedProfileDraft>(
+            client.post("/api/agent/extract-skills") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(SkillExtractRequest(cvText = "Python engineer")))
+            }.bodyAsText()
+        )
+        assertFalse(extract.fallbackUsed)
+        assertEquals(SkillLevel.INTERMEDIATE, extract.skills.first().level)
+        assertEquals(0.0, extract.skills.first().yearsExperience)
+
+        // Semantically empty / invalid payloads trigger deterministic fallback
+        assertTrue(json.decodeFromString<TopicBreakdownResponse>(
+            client.post("/api/agent/tutor/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Kotlin")))
+            }.bodyAsText()
+        ).fallbackUsed)
+
+        assertTrue(json.decodeFromString<TeachTopicResponse>(
+            client.post("/api/agent/teach/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TeachTopicRequest(topicTitle = "Coroutines")))
+            }.bodyAsText()
+        ).fallbackUsed)
+
+        assertTrue(json.decodeFromString<PlaygroundEvaluateResponse>(
+            client.post("/api/agent/playground/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(PlaygroundEvaluateRequest(
+                    topicTitle = "Coroutines",
+                    exercisePrompt = "Launch coroutine",
+                    userCode = "suspend fun fetch() = delay(100)"
+                )))
+            }.bodyAsText()
+        ).fallbackUsed)
+
+        assertTrue(json.decodeFromString<TopicQuizResponse>(
+            client.post("/api/agent/quiz/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Coroutines")))
+            }.bodyAsText()
+        ).fallbackUsed)
+    }
+
+    @Test
+    fun `canonical learner profile brief and chat history are passed into AI prompts`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val capturedPrompts = mutableListOf<String>()
+        val spyProvider = object : LlmProvider {
+            override val providerName = "spy-mock"
+            override val modelName = "mock-spy"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String {
+                capturedPrompts += userPrompt
+                return when {
+                    "interactive coding tutor" in systemPrompt ->
+                        """{"analogyFromKnown":"Like C#","explanation":"Kotlin val is immutable.","codeExample":"val x = 1","commonPitfalls":["Reassigning val"],"answerToQuestion":"Use var if mutable."}"""
+                    "learning coach" in systemPrompt ->
+                        """{"summary":"Continue with Kotlin.","advice":[{"skillName":"Kotlin","whyItMatters":"Core language","miniProject":"CLI tool","resources":["kotlinlang.org"]}]}"""
+                    "comprehension questions" in systemPrompt ->
+                        """{"questions":[{"question":"Which is immutable?","options":["val","var"],"correctIndex":0,"explanation":"val is read-only."}]}"""
+                    else ->
+                        """{"passed":true,"simulatedOutput":"1","feedback":"Good!"}"""
+                }
+            }
+        }
+
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                agentService = DeepSeekAgentService(llmProvider = spyProvider)
+            )
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Deniz",
+                experienceSummary = "4 years C# backend",
+                currentSkills = listOf(UserSkillInput(skillId = 91, name = "C#", level = SkillLevel.ADVANCED, yearsExperience = 4.0)),
+                goal = LearningGoalInput(title = "Kotlin Backend", targetSkillIds = listOf(124))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+        val stepId = json.decodeFromString<LearningPathResponse>(
+            client.get("/api/profiles/${profile.id}/path").bodyAsText()
+        ).path.steps.first().id
+
+        client.post("/api/agent/teach/${profile.id}/$stepId") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(TeachTopicRequest(
+                topicTitle = "Variables",
+                question = "When should I use var?",
+                history = listOf(
+                    ChatTurn("user", "What is val?"),
+                    ChatTurn("assistant", "val is read-only like readonly in C#.")
+                )
+            )))
+        }
+
+        client.post("/api/agent/recommend") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(AgentRecommendRequest(
+                profileId = profile.id,
+                focusQuestion = "And after that?",
+                history = listOf(
+                    ChatTurn("user", "What should I study first?"),
+                    ChatTurn("assistant", "Start with Kotlin null safety.")
+                )
+            )))
+        }
+
+        client.post("/api/agent/quiz/${profile.id}/$stepId") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Variables")))
+        }
+
+        assertEquals(3, capturedPrompts.size)
+        capturedPrompts.forEach { prompt ->
+            assertTrue("=== LEARNER PROFILE BRIEF ===" in prompt, "Missing profile brief in prompt: $prompt")
+            assertTrue("4 years C# backend" in prompt)
+            assertTrue("C# (advanced, 4.0y)" in prompt)
+            assertTrue("Kotlin Backend" in prompt)
+        }
+        assertTrue("What is val?" in capturedPrompts[0])
+        assertTrue("Start with Kotlin null safety." in capturedPrompts[1])
+    }
+
+    @Test
+    fun `backend CRUD, 400 and 404 errors, restore gaps, CV upload, nested sub-steps, and playground validator work`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val nestedTutorProvider = object : LlmProvider {
+            override val providerName = "mock-nested"
+            override val modelName = "mock-v1"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String = """
+                {
+                  "summary": "2 nested sub-steps.",
+                  "subTopics": [
+                    { "title": "Child Step A", "explanation": "First nested concept.", "example": "val a = 1", "practiceTask": "Try A" },
+                    { "title": "Child Step B", "explanation": "Second nested concept.", "example": "val b = 2", "practiceTask": "Try B" }
+                  ]
+                }
+            """.trimIndent()
+        }
+
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                agentService = DeepSeekAgentService(llmProvider = nestedTutorProvider)
+            )
+        }
+
+        // 404 on unknown profile
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/profiles/missing-id").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/profiles/missing-id/gaps").status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/agent/gap-insights/missing-id").status)
+
+        // Create -> PUT update -> verify updated
+        val created = json.decodeFromString<UserProfile>(
+            client.post("/api/profiles") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(ProfileUpsertRequest(
+                    name = "Original",
+                    goal = LearningGoalInput(title = "Old Goal", targetSkillIds = listOf(124))
+                )))
+            }.bodyAsText()
+        )
+        val updatedRes = client.put("/api/profiles/${created.id}") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Updated Name",
+                goal = LearningGoalInput(title = "Updated Goal", targetSkillIds = listOf(124, 14))
+            )))
+        }
+        assertEquals(HttpStatusCode.OK, updatedRes.status)
+        val updatedProfile = json.decodeFromString<UserProfile>(updatedRes.bodyAsText())
+        assertEquals("Updated Name", updatedProfile.name)
+        assertEquals("Updated Goal", updatedProfile.goal.title)
+
+        // Remove then restore a gap skill
+        client.post("/api/profiles/${created.id}/gaps/adjust") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(GapAdjustmentRequest(removeSkillKeys = listOf("id:92"))))
+        }
+        val restored = json.decodeFromString<GapAnalysisResult>(
+            client.post("/api/profiles/${created.id}/gaps/adjust") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(GapAdjustmentRequest(restoreSkillKeys = listOf("id:92"))))
+            }.bodyAsText()
+        )
+        assertTrue(restored.missingSkills.any { it.name == "SQL" && !it.excluded })
+
+        // 404 on unknown step
+        assertEquals(
+            HttpStatusCode.NotFound,
+            client.patch("/api/profiles/${created.id}/path/steps/non-existent-step") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(StepStatusUpdateRequest(status = StepStatus.DONE)))
+            }.status
+        )
+
+        // Nested sub-steps saved under parentTopicId without overwriting sibling top-level topics
+        val path = json.decodeFromString<LearningPathResponse>(
+            client.get("/api/profiles/${created.id}/path").bodyAsText()
+        )
+        val kotlinStep = path.path.steps.first { it.skillName == "Kotlin" }
+        val originalTopCount = kotlinStep.coreTopics.size
+        val parentTopicId = kotlinStep.coreTopics.first().id
+        val nestedResp = json.decodeFromString<TopicBreakdownResponse>(
+            client.post("/api/agent/tutor/${created.id}/${kotlinStep.id}") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Basics", parentTopicId = parentTopicId)))
+            }.bodyAsText()
+        )
+        val afterNested = assertNotNull(nestedResp.updatedPath).path.steps.first { it.id == kotlinStep.id }
+        assertEquals(originalTopCount, afterNested.coreTopics.size)
+        assertEquals(listOf("Child Step A", "Child Step B"), afterNested.coreTopics.first { it.id == parentTopicId }.children.map { it.title })
+
+        // Playground short-code validator rejects < 8 chars deterministically
+        val shortPg = json.decodeFromString<PlaygroundEvaluateResponse>(
+            client.post("/api/agent/playground/${created.id}/${kotlinStep.id}") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(PlaygroundEvaluateRequest(
+                    topicTitle = "Basics",
+                    exercisePrompt = "Write function",
+                    userCode = "val x"
+                )))
+            }.bodyAsText()
+        )
+        assertFalse(shortPg.passed)
+        assertEquals("validator", shortPg.source)
+
+        // Multipart CV upload (.txt) works; missing file returns 400
+        val cvUploadRes = client.submitFormWithBinaryData(
+            url = "/api/agent/extract-cv",
+            formData = formData {
+                append("file", "Senior engineer skilled in Kotlin, Docker, and PostgreSQL".toByteArray(), Headers.build {
+                    append(HttpHeaders.ContentType, "text/plain")
+                    append(HttpHeaders.ContentDisposition, "filename=\"resume.txt\"")
+                })
+            }
+        )
+        assertEquals(HttpStatusCode.OK, cvUploadRes.status)
+        val cvDraft = json.decodeFromString<ExtractedProfileDraft>(cvUploadRes.bodyAsText())
+        assertTrue(cvDraft.skills.any { it.name == "Kotlin" })
+
+        val emptyUploadRes = client.submitFormWithBinaryData(url = "/api/agent/extract-cv", formData = emptyList())
+        assertEquals(HttpStatusCode.BadRequest, emptyUploadRes.status)
+
+        // DELETE profile -> 204 then 404
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/profiles/${created.id}").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/profiles/${created.id}").status)
     }
 }

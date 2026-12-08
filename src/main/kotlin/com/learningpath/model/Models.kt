@@ -198,9 +198,16 @@ data class PathReplanRequest(
 )
 
 @Serializable
+data class ChatTurn(
+    val role: String, // "user" | "assistant"
+    val text: String
+)
+
+@Serializable
 data class AgentRecommendRequest(
     val profileId: String,
-    val focusQuestion: String? = null
+    val focusQuestion: String? = null,
+    val history: List<ChatTurn> = emptyList()
 )
 
 @Serializable
@@ -311,7 +318,8 @@ data class RoadmapRefineResponse(
 @Serializable
 data class TeachTopicRequest(
     val topicTitle: String,
-    val question: String? = null
+    val question: String? = null,
+    val history: List<ChatTurn> = emptyList()
 )
 
 @Serializable

@@ -584,6 +584,28 @@ body {
   gap: 0.55rem;
 }
 
+.chat-history-mini { display: flex; flex-direction: column; gap: 0.4rem; opacity: 0.82; }
+.chat-bubble {
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+.chat-bubble.is-user {
+  align-self: flex-end;
+  max-width: 88%;
+  background: rgba(46, 160, 243, 0.16);
+  border: 1px solid rgba(46, 160, 243, 0.4);
+  color: var(--text);
+}
+.chat-bubble.is-ai {
+  align-self: flex-start;
+  width: 100%;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
 /* Playground */
 .pg-wrap { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface-code); }
 .pg-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.75rem; background: var(--surface-card); border-bottom: 1px solid var(--border); }
