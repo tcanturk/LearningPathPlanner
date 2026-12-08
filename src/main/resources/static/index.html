@@ -3,27 +3,42 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Learning Path Quest — Skill Tree & Roadmap</title>
+  <title>SkillQuest — Interactive Learning Path</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Top HUD -->
+  <!-- Matrix AI Computation Bar (Top-of-screen, visible when LLM enabled) -->
+  <div id="aiMatrixBar" class="matrix-bar llm-only hidden" aria-live="polite">
+    <div class="matrix-bar-inner">
+      <div class="matrix-spinner" id="matrixSpinner">
+        <span class="matrix-core"></span>
+        <span class="matrix-ring"></span>
+      </div>
+      <div class="matrix-text">
+        <div class="matrix-stream" id="matrixStream">01 · AI CORE STANDBY · READY</div>
+        <div class="matrix-op" id="matrixOp">Idle — DeepSeek Engine Ready</div>
+      </div>
+      <span class="matrix-badge" id="matrixBadge">ONLINE</span>
+    </div>
+  </div>
+
+  <!-- Game HUD -->
   <header class="hud">
     <div class="hud-left">
       <div class="brand">
-        <span class="brand-orb"></span>
+        <span class="brand-crest">⚔</span>
         <div>
-          <h1>Learning Path Quest</h1>
-          <p class="hud-sub" id="hudGoalTitle">Build your profile to generate a Quest Map</p>
+          <h1>SkillQuest</h1>
+          <p class="hud-sub" id="hudGoalTitle">Start your adventure</p>
         </div>
       </div>
     </div>
 
-    <div class="hud-progress" id="hudProgress">
+    <div class="hud-progress">
       <div class="hud-progress-meta">
-        <span id="hudPercent" class="hud-percent">0%</span>
+        <span id="hudXp" class="hud-xp">0 XP</span>
         <span id="hudCounts" class="hud-counts">0 / 0 Quests</span>
-        <button id="nextQuestBtn" class="btn btn-pill btn-primary" type="button" disabled>Next Quest →</button>
+        <button id="nextQuestBtn" class="btn btn-pill btn-primary" type="button" disabled>Play Next ▶</button>
       </div>
       <div class="progress-track">
         <div class="progress-fill" id="hudProgressFill" style="width: 0%"></div>
@@ -31,101 +46,114 @@
     </div>
 
     <div class="hud-actions">
-      <select id="profileSelect" aria-label="Active Profile"></select>
-      <button id="openCoachBtn" class="btn btn-accent llm-only hidden" type="button">🤖 AI Coach</button>
-      <button id="editProfileBtn" class="btn btn-secondary" type="button">Edit Profile</button>
-      <button id="newProfileBtn" class="btn btn-secondary" type="button">+ New</button>
-      <button id="openReplanBtn" class="btn btn-ghost" type="button">Replan</button>
-      <button id="themeToggleBtn" class="btn btn-ghost" type="button" title="Toggle theme">☀/☾</button>
+      <select id="profileSelect" aria-label="Active Hero"></select>
+      <button id="openCoachBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">🤖 Quest Giver</button>
+      <button id="editProfileBtn" class="btn btn-secondary btn-sm" type="button">Edit Hero</button>
+      <button id="newProfileBtn" class="btn btn-primary btn-sm" type="button">+ New Hero</button>
+      <button id="themeToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Toggle theme">☀/☾</button>
     </div>
   </header>
 
-  <!-- Main Workspace: Quest Map + Slide-over Detail Drawer -->
-  <div class="workspace">
-    <main class="map-pane" id="mapPane">
+  <!-- Full-Screen Centered Game Quest Map (Zero Right Sidebar!) -->
+  <main class="map-viewport">
+    <div class="map-shell">
       <div class="map-toolbar">
         <div class="legend">
-          <span class="legend-item"><i class="dot dot-high"></i>High Match (≥65%)</span>
+          <span class="legend-item"><i class="dot dot-high"></i>Close (≥65%)</span>
           <span class="legend-item"><i class="dot dot-med"></i>Related (35–64%)</span>
           <span class="legend-item"><i class="dot dot-low"></i>New (&lt;35%)</span>
-          <span class="legend-item"><i class="dot dot-progress"></i>In Progress</span>
-          <span class="legend-item"><i class="dot dot-done"></i>Done</span>
+          <span class="legend-item"><i class="dot dot-done"></i>Mastered</span>
         </div>
 
         <div class="map-controls">
-          <input type="text" id="customQuestInput" placeholder="+ Add custom skill (e.g. GraphQL)" />
-          <button id="addCustomQuestBtn" class="btn btn-secondary btn-sm" type="button">Add Quest</button>
-          <button id="aiGapInsightsBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">✨ AI Gap Insights</button>
-          <button id="aiRefineRoadmapBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">✨ AI Refine Roadmap</button>
+          <input type="text" id="customQuestInput" placeholder="+ Add custom skill..." />
+          <button id="addCustomQuestBtn" class="btn btn-secondary btn-sm" type="button">Add</button>
+          <button id="aiGapInsightsBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">✨ AI Bridges</button>
+          <button id="aiRefineRoadmapBtn" class="btn btn-accent btn-sm llm-only hidden" type="button">✨ AI Tune</button>
+          <button id="openReplanBtn" class="btn btn-ghost btn-sm" type="button">Replan</button>
           <button id="toggleExcludedBtn" class="btn btn-ghost btn-sm" type="button">Excluded (0)</button>
         </div>
       </div>
 
-      <div id="aiInsightsBanner" class="impact-banner ai-banner hidden"></div>
+      <!-- Cross-Stack Bridge Recommendations Strip -->
+      <div id="bridgeStrip" class="bridge-strip hidden"></div>
+      <div id="aiInsightsBanner" class="ai-banner hidden"></div>
       <div id="impactBanner" class="impact-banner hidden"></div>
 
-      <!-- Quest Tree Canvas -->
+      <!-- Winding / Branching Duolingo Quest Map -->
       <div class="quest-canvas" id="questCanvas">
         <svg id="questConnectors" class="quest-connectors"></svg>
         <div id="questTiers" class="quest-tiers"></div>
       </div>
 
       <div id="excludedDrawer" class="excluded-bar hidden"></div>
-    </main>
+    </div>
+  </main>
 
-    <!-- Quest Detail Drawer -->
-    <aside class="detail-drawer hidden" id="detailDrawer" aria-label="Quest Details">
-      <div class="drawer-header">
-        <div>
-          <span id="drawerOrderBadge" class="badge">Q1</span>
-          <span id="drawerCategoryBadge" class="badge badge-muted">language</span>
-          <h2 id="drawerTitle">Skill Name</h2>
-        </div>
-        <button id="closeDrawerBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
-      </div>
-
-      <div id="drawerSimilarityBox" class="similarity-card"></div>
-
-      <div id="drawerPrereqs" class="drawer-section"></div>
-
-      <div class="drawer-actions" id="drawerActions"></div>
-
-      <div class="drawer-section">
-        <div class="section-head">
-          <h3>Core Sub-Topics & Practice</h3>
-          <span id="drawerTopicCount" class="muted">0/0</span>
-        </div>
-        <div id="drawerSubTopics" class="subtopics-list"></div>
-      </div>
-
-      <div class="drawer-section llm-only hidden">
-        <button id="drawerAiTutorBtn" class="btn btn-accent btn-full" type="button">
-          ✨ Deepen with AI Tutor
-        </button>
-        <div id="drawerAiOutput" class="ai-output hidden"></div>
-      </div>
-    </aside>
-  </div>
-
-  <!-- Onboarding / Profile Modal -->
-  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <!-- 2-Step Onboarding Wizard Modal -->
+  <div id="wizardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 id="modalTitle">Create Your Skill Profile</h2>
-          <p class="muted">Enter your current skills and target stack using the unified skill picker.</p>
+          <span class="badge" id="wizardStepBadge">STEP 1 OF 2</span>
+          <h2 id="wizardTitle">Who Are You? — Known Skills</h2>
+          <p class="muted" id="wizardSubtitle">First, tell us what you already know.</p>
         </div>
-        <div class="modal-header-actions">
-          <button id="loadDemoBtn" class="btn btn-ghost btn-sm" type="button">Load Sample Profile</button>
-          <button id="closeProfileModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+        <div class="modal-actions-inline">
+          <button id="loadDemoBtn" class="btn btn-ghost btn-sm" type="button">Sample Hero</button>
+          <button id="closeWizardBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
         </div>
       </div>
 
-      <div class="modal-body">
+      <!-- STEP 1: Known Skills (and optional AI CV Extraction) -->
+      <div class="modal-body" id="wizardStep1">
         <div class="form-grid">
-          <label>Learner Name
+          <label>Hero Name
             <input type="text" id="learnerName" placeholder="e.g. Deniz" />
           </label>
+          <label>Short Background
+            <input type="text" id="experienceSummary" placeholder="e.g. 3 years C# & .NET backend" />
+          </label>
+        </div>
+
+        <!-- AI CV / PDF / URL Extractor (Hidden when LLM disabled) -->
+        <div class="picker-box llm-only hidden" id="cvExtractorBox">
+          <div class="picker-header">
+            <h3>✨ Auto-Fill from CV / PDF / Portfolio</h3>
+            <input type="file" id="cvFileInput" accept=".pdf,.md,.txt" />
+          </div>
+          <div class="picker-controls">
+            <input type="text" id="cvTextInput" placeholder="Or paste resume text..." style="flex:1" />
+            <input type="text" id="websiteUrlInput" placeholder="Or website URL (https://...)" style="flex:1" />
+            <button id="extractSkillsBtn" class="btn btn-accent btn-sm" type="button">Extract Skills</button>
+          </div>
+        </div>
+
+        <div class="picker-box">
+          <div class="picker-header">
+            <h3>Add What You Already Know</h3>
+            <div class="picker-filters">
+              <input type="text" id="skillSearchInput1" placeholder="Search skills..." />
+              <select id="skillCategoryFilter1"><option value="all">All Categories</option></select>
+            </div>
+          </div>
+          <div class="picker-controls">
+            <select id="knownSkillSelect"></select>
+            <select id="knownSkillLevel">
+              <option value="BEGINNER">Beginner</option>
+              <option value="INTERMEDIATE" selected>Intermediate</option>
+              <option value="ADVANCED">Advanced</option>
+            </select>
+            <input type="number" id="knownSkillYears" min="0" max="40" step="0.5" value="2" title="Years" />
+            <button id="addKnownSkillBtn" class="btn btn-primary btn-sm" type="button">+ Add Known</button>
+          </div>
+          <div id="currentSkillsList" class="chip-list"></div>
+        </div>
+      </div>
+
+      <!-- STEP 2: Target Stacks & Confirmation -->
+      <div class="modal-body hidden" id="wizardStep2">
+        <div class="form-grid">
           <label>Goal Type
             <select id="goalType">
               <option value="ROLE">Role</option>
@@ -133,69 +161,58 @@
               <option value="STACK">New Stack</option>
             </select>
           </label>
+          <label>Quest Destination (Goal Title)
+            <input type="text" id="goalTitle" placeholder="e.g. Kotlin Backend Engineer" />
+          </label>
         </div>
 
-        <label>Goal Title
-          <input type="text" id="goalTitle" placeholder="e.g. Full-Stack Cloud & TypeScript Engineer" />
-        </label>
-
-        <label>Experience Summary
-          <textarea id="experienceSummary" rows="2" placeholder="Briefly describe your background..."></textarea>
-        </label>
-
-        <!-- AI CV / PDF / URL Extractor (hidden when LLM disabled) -->
-        <div class="picker-box llm-only hidden" id="cvExtractorBox">
-          <div class="picker-header">
-            <h3>✨ AI Skill Extraction (CV / PDF / URL)</h3>
-            <input type="file" id="cvFileInput" accept=".pdf,.md,.txt" />
-          </div>
-          <textarea id="cvTextInput" rows="2" placeholder="Or paste CV / bio text..."></textarea>
-          <div class="picker-controls">
-            <input type="text" id="websiteUrlInput" placeholder="Optional website URL (https://...)" style="flex:1" />
-            <button id="extractSkillsBtn" class="btn btn-accent btn-sm" type="button">Extract Skills (AI)</button>
-          </div>
-        </div>
-
-        <!-- Unified Skill Picker -->
         <div class="picker-box">
           <div class="picker-header">
-            <h3>Unified Skill Picker</h3>
+            <h3>Choose Target Stacks to Master</h3>
             <div class="picker-filters">
-              <input type="text" id="skillSearchInput" placeholder="Search 100 skills..." />
-              <select id="skillCategoryFilter">
-                <option value="all">All Categories</option>
-              </select>
+              <input type="text" id="skillSearchInput2" placeholder="Search target stacks..." />
+              <select id="skillCategoryFilter2"><option value="all">All Categories</option></select>
             </div>
           </div>
-
           <div class="picker-controls">
-            <select id="unifiedSkillSelect"></select>
-            <select id="unifiedSkillLevel" title="Proficiency for Current Skill">
-              <option value="BEGINNER">Beginner</option>
-              <option value="INTERMEDIATE" selected>Intermediate</option>
-              <option value="ADVANCED">Advanced</option>
-            </select>
-            <input type="number" id="unifiedSkillYears" min="0" max="40" step="0.5" value="1" title="Years" />
-            <button id="addAsCurrentBtn" class="btn btn-secondary btn-sm" type="button">+ Current Skill</button>
-            <button id="addAsTargetBtn" class="btn btn-primary btn-sm" type="button">+ Target Stack</button>
+            <select id="targetSkillSelect"></select>
+            <button id="addTargetSkillBtn" class="btn btn-primary btn-sm" type="button">+ Add Target</button>
           </div>
-
-          <div class="picker-columns">
-            <div class="picker-col">
-              <h4>Your Current Skills</h4>
-              <div id="currentSkillsList" class="chip-list"></div>
-            </div>
-            <div class="picker-col">
-              <h4>Target Stacks to Learn</h4>
-              <div id="targetSkillsList" class="chip-list"></div>
-            </div>
-          </div>
+          <div id="targetSkillsList" class="chip-list"></div>
         </div>
+
+        <div class="confirm-box" id="wizardConfirmSummary"></div>
       </div>
 
       <div class="modal-footer">
-        <button id="saveProfileBtn" class="btn btn-primary" type="button">Generate Quest Map →</button>
+        <button id="wizardBackBtn" class="btn btn-ghost hidden" type="button">← Back</button>
+        <button id="wizardNextBtn" class="btn btn-primary" type="button">Next: Choose Targets →</button>
+        <button id="wizardConfirmBtn" class="btn btn-primary hidden" type="button">Confirm & Forge Quest Map ⚔</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Centered Single-Quest Mission Modal (Replaces Right Sidebar!) -->
+  <div id="questMissionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-md">
+      <div class="modal-header">
+        <div>
+          <span id="missionBadge" class="badge">QUEST</span>
+          <span id="missionCategory" class="badge badge-muted">language</span>
+          <h2 id="missionTitle">Quest Title</h2>
+        </div>
+        <button id="closeMissionBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="missionSimilarity" class="similarity-card"></div>
+        <div id="missionPrereqs" class="muted"></div>
+        <div class="lesson-box" id="missionLesson"></div>
+        <div class="llm-only hidden" id="missionAiWrap">
+          <button id="missionAiTutorBtn" class="btn btn-accent btn-full" type="button">✨ Ask AI Tutor for Deeper Guide</button>
+          <div id="missionAiOutput" class="ai-output hidden"></div>
+        </div>
+      </div>
+      <div class="modal-footer" id="missionFooter"></div>
     </div>
   </div>
 
@@ -203,40 +220,40 @@
   <div id="replanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-card-sm">
       <div class="modal-header">
-        <h2>Replan / Pivot Goal</h2>
+        <h2>Replan / Pivot Quest</h2>
         <button id="closeReplanModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
       </div>
       <div class="modal-body">
         <label>New Goal Title (optional)
-          <input type="text" id="replanGoalInput" placeholder="e.g. Cloud Platform Specialist" />
+          <input type="text" id="replanGoalInput" placeholder="e.g. Cloud Platform Architect" />
         </label>
-        <p class="muted">Completed quests and checked sub-topics will be preserved automatically.</p>
+        <p class="muted">Mastered quests are preserved automatically.</p>
         <details class="changelog-details">
-          <summary>Recent Path Change Log</summary>
+          <summary>Adventure Change Log</summary>
           <ul id="changeLogList"></ul>
         </details>
       </div>
       <div class="modal-footer">
-        <button id="rebuildPathBtn" class="btn btn-ghost" type="button">Rebuild from Gaps</button>
+        <button id="rebuildPathBtn" class="btn btn-ghost" type="button">Rebuild</button>
         <button id="confirmReplanBtn" class="btn btn-primary" type="button">Apply Replan</button>
       </div>
     </div>
   </div>
 
-  <!-- AI Coach Modal -->
+  <!-- AI Quest Giver / Coach Modal -->
   <div id="coachModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
+    <div class="modal-card modal-card-md">
       <div class="modal-header">
-        <h2>🤖 AI Quest Giver & Coach</h2>
+        <h2>🤖 Quest Giver & AI Coach</h2>
         <button id="closeCoachModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
       </div>
       <div class="modal-body">
         <div class="picker-controls">
-          <input type="text" id="coachQuestionInput" placeholder="Ask about your Quest Map (e.g. What mini-project should I build first?)" style="flex:1" />
+          <input type="text" id="coachQuestionInput" placeholder="Ask about your Quest Map (e.g. What should I build this week?)" style="flex:1" />
           <button id="askCoachBtn" class="btn btn-accent" type="button">Ask Coach</button>
         </div>
         <div id="coachOutput" class="ai-output">
-          <p class="muted">Pre-seeded with your saved profile, 0–1 gap scores, and current Quest Map progress.</p>
+          <p class="muted">Grounded in your saved skills, 0–1 readiness scores, and Quest Map progress.</p>
         </div>
       </div>
     </div>

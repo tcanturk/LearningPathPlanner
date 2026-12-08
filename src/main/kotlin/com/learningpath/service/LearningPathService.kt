@@ -254,6 +254,56 @@ class LearningPathService(
         return LearningPathResponse(updated, computeProgress(updated))
     }
 
+    fun saveGeneratedSubTopics(
+        profileId: String,
+        stepId: String,
+        generated: List<SubTopicLesson>
+    ): LearningPathResponse {
+        val current = generateOrGetPath(profileId).path
+        if (generated.isEmpty()) {
+            return LearningPathResponse(current, computeProgress(current))
+        }
+
+        val count = generated.size
+        val normalized = generated.mapIndexed { idx, lesson ->
+            val assignedId = lesson.id.takeIf { it.isNotBlank() } ?: "t${idx + 1}"
+            val assignedDeps = lesson.dependsOn.takeIf { it.isNotEmpty() } ?: when {
+                idx == 0 -> emptyList()
+                count >= 4 && (idx == 1 || idx == 2) -> listOf("t1")
+                count >= 4 && idx == 3 -> listOf("t2", "t3")
+                count == 3 && (idx == 1 || idx == 2) -> listOf("t1")
+                else -> listOf("t$idx")
+            }
+            lesson.copy(id = assignedId, dependsOn = assignedDeps)
+        }
+
+        var targetName = ""
+        val updatedSteps = current.steps.map { step ->
+            if (step.id == stepId) {
+                targetName = step.skillName
+                val validTitles = normalized.map { it.title }.toSet()
+                step.copy(
+                    coreTopics = normalized,
+                    completedSubTopics = step.completedSubTopics.filter { it in validTitles }
+                )
+            } else {
+                step
+            }
+        }
+        if (targetName.isEmpty()) {
+            throw IllegalArgumentException("Step not found: $stepId")
+        }
+
+        val note = "Saved ${normalized.size} AI sub-task(s) for '$targetName'."
+        val updated = current.copy(
+            steps = updatedSteps,
+            changeLog = (current.changeLog + note).takeLast(10),
+            updatedAt = Instant.now().toString()
+        )
+        storage.savePath(updated)
+        return LearningPathResponse(updated, computeProgress(updated))
+    }
+
     private fun computeGaps(profile: UserProfile): GapAnalysisResult {
         val knownIds = profile.currentSkills.mapNotNull { it.skillId }.toSet()
         val knownNamesLower = profile.currentSkills.map { it.name.trim().lowercase() }.toSet()
@@ -335,15 +385,98 @@ class LearningPathService(
             }
         }
 
+        val bridges = computeBridgeRecommendations(profile, gapSkills)
+
         return GapAnalysisResult(
             profileId = profile.id,
             goalTitle = profile.goal.title,
             goalType = profile.goal.type,
             knownSkills = profile.currentSkills.map { "${it.name} (${it.level.name.lowercase()})" },
             missingSkills = gapSkills,
+            bridgeRecommendations = bridges,
             excludedGapKeys = profile.excludedGapKeys,
             addedGapSkills = profile.addedGapSkills
         )
+    }
+
+    private fun computeBridgeRecommendations(
+        profile: UserProfile,
+        gapSkills: List<GapSkill>
+    ): List<BridgeRecommendation> {
+        val knownNames = profile.currentSkills.map { it.name.lowercase() }.toSet()
+        val gapNames = gapSkills.map { it.name.lowercase() }.toSet()
+        val targetNames = profile.goal.targetSkillIds
+            .mapNotNull { skillGraph.findById(it)?.name?.lowercase() }
+            .toSet()
+        val alreadyCovered = knownNames + gapNames
+
+        data class BridgeRule(
+            val whenKnownAny: Set<String>,
+            val whenTargetAny: Set<String>,
+            val recommend: String,
+            val fromLabel: String,
+            val reason: String
+        )
+
+        val rules = listOf(
+            BridgeRule(
+                whenKnownAny = setOf("c#", ".net", ".net core"),
+                whenTargetAny = setOf("kotlin", "java", "spring boot"),
+                recommend = "Gradle",
+                fromLabel = ".NET / MSBuild",
+                reason = "Moving from .NET to JVM/Kotlin requires Gradle for builds & dependencies."
+            ),
+            BridgeRule(
+                whenKnownAny = setOf("c#", ".net", ".net core"),
+                whenTargetAny = setOf("kotlin"),
+                recommend = "Ktor / Coroutines",
+                fromLabel = "ASP.NET Core / Task async",
+                reason = "Replaces ASP.NET Core & Task<T> when building Kotlin backends."
+            ),
+            BridgeRule(
+                whenKnownAny = setOf("java", "spring boot"),
+                whenTargetAny = setOf("c#", ".net", ".net core"),
+                recommend = "LINQ & NuGet",
+                fromLabel = "Java Streams / Maven",
+                reason = "Core .NET equivalents to Java Streams & Maven/Gradle."
+            ),
+            BridgeRule(
+                whenKnownAny = setOf("javascript", "react.js", "node.js"),
+                whenTargetAny = setOf("python", "fastapi", "django", "flask"),
+                recommend = "Virtualenv & Pytest",
+                fromLabel = "npm / Jest",
+                reason = "Python environment & testing counterparts to npm and Jest."
+            ),
+            BridgeRule(
+                whenKnownAny = setOf("python", "django", "flask"),
+                whenTargetAny = setOf("node.js", "next.js", "typescript"),
+                recommend = "TypeScript",
+                fromLabel = "Python type hints",
+                reason = "Adds compile-time safety when moving from Python to Node.js."
+            ),
+            BridgeRule(
+                whenKnownAny = setOf("mysql", "mssql", "sqlite", "sql"),
+                whenTargetAny = setOf("docker", "kubernetes", "aws", "devops"),
+                recommend = "CI/CD Pipelines",
+                fromLabel = "Manual deploys",
+                reason = "Automates testing and container builds for cloud targets."
+            )
+        )
+
+        return rules.mapNotNull { rule ->
+            val hasKnown = knownNames.any { it in rule.whenKnownAny }
+            val hasTarget = targetNames.any { it in rule.whenTargetAny } ||
+                gapNames.any { it in rule.whenTargetAny }
+            if (hasKnown && hasTarget && rule.recommend.lowercase() !in alreadyCovered) {
+                BridgeRecommendation(
+                    skillName = rule.recommend,
+                    replacesOrFrom = rule.fromLabel,
+                    reason = rule.reason
+                )
+            } else {
+                null
+            }
+        }
     }
 
     private fun buildLearningPath(
@@ -388,7 +521,7 @@ class LearningPathService(
                 similarityReason = gap.similarityReason,
                 milestoneNote = "Readiness ${(gap.similarityScore * 100).toInt()}% — ${gap.similarityReason}",
                 status = previous?.status ?: StepStatus.PENDING,
-                coreTopics = meta?.coreTopics ?: emptyList(),
+                coreTopics = previous?.coreTopics?.takeIf { it.isNotEmpty() } ?: meta?.coreTopics ?: emptyList(),
                 completedSubTopics = previous?.completedSubTopics ?: emptyList(),
                 isCustom = gap.isCustom
             )

@@ -116,8 +116,16 @@ data class GapAnalysisResult(
     val goalType: GoalType,
     val knownSkills: List<String>,
     val missingSkills: List<GapSkill>,
+    val bridgeRecommendations: List<BridgeRecommendation> = emptyList(),
     val excludedGapKeys: List<String>,
     val addedGapSkills: List<String>
+)
+
+@Serializable
+data class BridgeRecommendation(
+    val skillName: String,
+    val replacesOrFrom: String,
+    val reason: String
 )
 
 @Serializable
@@ -259,6 +267,7 @@ data class TopicBreakdownResponse(
     val skillName: String,
     val summary: String,
     val subTopics: List<SubTopicLesson>,
+    val updatedPath: LearningPathResponse? = null,
     val fallbackUsed: Boolean,
     val fallbackReason: String? = null
 )

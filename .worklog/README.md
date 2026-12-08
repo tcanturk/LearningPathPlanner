@@ -67,8 +67,20 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Choice:** Option 2 — `LlmProvider` interface + `OpenAiCompatibleLlmProvider` configured via env vars (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, with `DEEPSEEK_*` defaults), plus deterministic fallbacks for CV/PDF extraction, AI Tutor, and AI Coach.
 - **Why:** Decouples prompt/JSON/fallback logic from vendor HTTP details and guarantees offline usability. Trade-off: adds one small abstraction layer and Apache PDFBox for `.pdf` text extraction.
 - **Agent's role:** Designed `docs/LLM_ARCHITECTURE.md` and the fallback matrix with user review before implementation.
-- **Commits:** *(tagged `Decision: D3`)*
+- **Commits:** `399d9c1`, `a0707a7`, `58f255e` (tagged `Decision: D3`)
 - **Looking back:** Clean separation that makes swapping models or testing failures with `MockEngine` trivial.
+
+### D4. Game-like Quest UX, 2-step onboarding, per-user JSON files, and cross-stack bridges
+
+- **When:** day 4
+- **Area:** interface, data, architecture
+- **Context:** The initial UI felt too much like a dense developer dashboard (430px right drawer, stacked lists, single-screen profile+goal modal, single `store.json`, and gaps limited strictly to `skills.json` parents).
+- **Options considered:** (1) Keep tweaking the 2-column dashboard layout; (2) Redesign into a 2-step onboarding wizard (known skills -> target stacks + confirm), per-user JSON files (`data/users/<id>.json`), cross-stack ecosystem bridge recommendations, a top Matrix AI compute bar, and a full-screen game Quest Map with a centered single-quest modal.
+- **Choice:** Option 2 — separate per-user files storing known skills before goals and path; 2-step onboarding with confirmation; cross-stack bridge recommendations (static + LLM); Matrix AI animation bar; full-screen Quest Map with zero right-side drawer.
+- **Why:** Reduces visual overwhelm so learners immediately see a playable game path while surfacing real ecosystem equivalents (e.g. `C#/.NET -> Kotlin` recommending Gradle/Ktor/Coroutines).
+- **Agent's role:** User defined all 5 UX & storage requirements and approved the implementation plan before coding.
+- **Commits:** *(tagged `Decision: D4`)*
+- **Looking back:** Cleaner separation of concerns in both storage and UI flow.
 
 ## Anything else
 

@@ -171,7 +171,13 @@ fun Application.configureRouting(
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("Step not found"))
                 val req = runCatching { call.receive<TopicBreakdownRequest>() }.getOrDefault(TopicBreakdownRequest())
                 val coreTopics = service.coreTopicsFor(step.skillId)
-                call.respond(agentService.explainSkillTopics(profile, step, req.focusTopic, coreTopics))
+                val tutorResp = agentService.explainSkillTopics(profile, step, req.focusTopic, coreTopics)
+                val updatedPath = if (tutorResp.subTopics.isNotEmpty() && (!tutorResp.fallbackUsed || step.coreTopics.isEmpty())) {
+                    service.saveGeneratedSubTopics(profileId, stepId, tutorResp.subTopics)
+                } else {
+                    null
+                }
+                call.respond(tutorResp.copy(updatedPath = updatedPath))
             }
         }
     }

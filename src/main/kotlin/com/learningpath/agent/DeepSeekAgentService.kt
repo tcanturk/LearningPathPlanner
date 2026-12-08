@@ -182,17 +182,18 @@ class DeepSeekAgentService(
     ): GapInsightsResponse {
         val activeGaps = gapAnalysis.missingSkills.filter { !it.excluded }
         if (!llmProvider.isConfigured()) {
-            return gapInsightsFallback(profile, activeGaps, "${llmProvider.providerName} API key is not configured.")
+            return gapInsightsFallback(profile, gapAnalysis, activeGaps, "${llmProvider.providerName} API key is not configured.")
         }
 
         val systemPrompt = """
             You are a technical career & skill-gap analyst.
-            Given the learner's profile and deterministic gap analysis (with 0-1 similarity scores),
-            provide a concise 2-sentence gap insight and up to 3 complementary skills not already listed.
+            Compare the learner's known stack against their target roadmap.
+            In addition to summarizing the 0-1 similarity scores, recommend up to 3 missing ecosystem equivalents or bridge tools NOT already in the roadmap
+            (for example: if moving from C#/.NET to Kotlin, suggest Gradle or Ktor/Coroutines instead of .NET tools; if moving from Python to Node, suggest TypeScript/npm tooling).
             Respond ONLY with valid JSON:
             {
-              "summary": "2 sentence gap analysis summary",
-              "suggestedSkills": ["ComplementarySkill1", "ComplementarySkill2"]
+              "summary": "2 sentence gap & ecosystem transition insight",
+              "suggestedSkills": ["BridgeSkill1", "BridgeSkill2"]
             }
         """.trimIndent()
 
@@ -214,7 +215,7 @@ class DeepSeekAgentService(
                 fallbackUsed = false
             )
         } catch (e: Exception) {
-            gapInsightsFallback(profile, activeGaps, "${llmProvider.providerName} gap analysis failed (${e::class.simpleName}).")
+            gapInsightsFallback(profile, gapAnalysis, activeGaps, "${llmProvider.providerName} gap analysis failed (${e::class.simpleName}).")
         }
     }
 
@@ -402,21 +403,24 @@ class DeepSeekAgentService(
 
     private fun gapInsightsFallback(
         profile: UserProfile,
+        gapAnalysis: GapAnalysisResult,
         activeGaps: List<GapSkill>,
         reason: String
     ): GapInsightsResponse {
         val highMatch = activeGaps.filter { it.similarityScore >= 0.65 }.map { it.name }
         val newTerritory = activeGaps.filter { it.similarityScore < 0.35 }.map { it.name }
+        val bridgeNames = gapAnalysis.bridgeRecommendations.map { it.skillName }
         val summary = buildString {
             append("Deterministic gap analysis for '${profile.goal.title}': ${activeGaps.size} missing skill(s). ")
             if (highMatch.isNotEmpty()) append("Fastest wins (≥65% match): ${highMatch.joinToString(", ")}. ")
-            if (newTerritory.isNotEmpty()) append("New territory requiring fundamentals: ${newTerritory.joinToString(", ")}.")
+            if (newTerritory.isNotEmpty()) append("New territory requiring fundamentals: ${newTerritory.joinToString(", ")}. ")
+            if (bridgeNames.isNotEmpty()) append("Recommended ecosystem bridges: ${bridgeNames.joinToString(", ")}.")
         }
         return GapInsightsResponse(
             source = "fallback",
             model = "deterministic-gap-analyzer",
             summary = summary.trim(),
-            suggestedSkills = emptyList(),
+            suggestedSkills = bridgeNames,
             fallbackUsed = true,
             fallbackReason = reason
         )

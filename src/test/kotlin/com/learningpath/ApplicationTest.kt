@@ -383,4 +383,96 @@ class ApplicationTest {
         val status = json.decodeFromString<AgentStatusResponse>(client.get("/api/agent/status").bodyAsText())
         assertFalse(status.enabled)
     }
+
+    @Test
+    fun `per-user file storage writes currentSkills before goal and cross-stack bridges work`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val tempDir = kotlin.io.path.createTempDirectory("lpp-users-test").toFile()
+        try {
+            val storage = ProfileStorageRepository(storageFile = tempDir)
+            application {
+                module(storageRepository = storage)
+            }
+
+            val created = client.post("/api/profiles") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(ProfileUpsertRequest(
+                    name = "Tarik",
+                    currentSkills = listOf(UserSkillInput(skillId = 91, name = "C#", level = SkillLevel.ADVANCED, yearsExperience = 4.0)),
+                    goal = LearningGoalInput(title = "Move from C# to Kotlin", type = GoalType.STACK, targetSkillIds = listOf(124))
+                )))
+            }
+            val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+            val gaps = json.decodeFromString<GapAnalysisResult>(client.get("/api/profiles/${profile.id}/gaps").bodyAsText())
+            assertTrue(gaps.bridgeRecommendations.any { it.skillName == "Gradle" })
+            assertTrue(gaps.bridgeRecommendations.any { it.skillName.contains("Ktor") })
+
+            client.get("/api/profiles/${profile.id}/path")
+            val userFile = java.io.File(tempDir, "${profile.id}.json")
+            assertTrue(userFile.exists(), "Expected per-user file ${userFile.path}")
+            val text = userFile.readText()
+            assertTrue(text.indexOf("\"currentSkills\"") < text.indexOf("\"goal\""))
+            assertTrue(text.indexOf("\"goal\"") < text.indexOf("\"learningPath\""))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `tutor generated sub-tasks are persisted on LearningStep and returned in path`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val tutorProvider = object : LlmProvider {
+            override val providerName = "mock-tutor"
+            override val modelName = "mock-v1"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String = """
+                {
+                  "summary": "Custom Kotlin sub-tasks for a C# engineer.",
+                  "subTopics": [
+                    { "title": "Null Safety & Data Classes", "explanation": "Replace nullable C# types.", "example": "data class Hero(val name: String)", "practiceTask": "Create 2 data classes." },
+                    { "title": "Coroutines vs Task", "explanation": "Structured concurrency.", "example": "suspend fun load() = ...", "practiceTask": "Run 2 async calls." },
+                    { "title": "Sealed Classes & When", "explanation": "Exhaustive branching.", "example": "sealed interface Result", "practiceTask": "Model API states." }
+                  ]
+                }
+            """.trimIndent()
+        }
+
+        val tempDir = kotlin.io.path.createTempDirectory("lpp-tutor-save").toFile()
+        try {
+            val storage = ProfileStorageRepository(storageFile = tempDir)
+            application {
+                module(storageRepository = storage, agentService = DeepSeekAgentService(llmProvider = tutorProvider))
+            }
+
+            val created = client.post("/api/profiles") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(ProfileUpsertRequest(
+                    name = "Deniz",
+                    goal = LearningGoalInput(title = "Kotlin", targetSkillIds = listOf(124))
+                )))
+            }
+            val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+            val initialPath = json.decodeFromString<LearningPathResponse>(client.get("/api/profiles/${profile.id}/path").bodyAsText())
+            val stepId = initialPath.path.steps.first().id
+
+            val tutorRes = json.decodeFromString<TopicBreakdownResponse>(
+                client.post("/api/agent/tutor/${profile.id}/$stepId") {
+                    contentType(ContentType.Application.Json)
+                    setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Kotlin")))
+                }.bodyAsText()
+            )
+            assertFalse(tutorRes.fallbackUsed)
+            val updated = assertNotNull(tutorRes.updatedPath)
+            assertEquals(3, updated.path.steps.first().coreTopics.size)
+
+            // Verify persisted on reload from GET /api/profiles/{id}/path
+            val reloadedPath = json.decodeFromString<LearningPathResponse>(client.get("/api/profiles/${profile.id}/path").bodyAsText())
+            val savedTopics = reloadedPath.path.steps.first().coreTopics
+            assertEquals(listOf("Null Safety & Data Classes", "Coroutines vs Task", "Sealed Classes & When"), savedTopics.map { it.title })
+            assertEquals(listOf("t1"), savedTopics[1].dependsOn)
+            assertEquals(listOf("t1"), savedTopics[2].dependsOn)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
