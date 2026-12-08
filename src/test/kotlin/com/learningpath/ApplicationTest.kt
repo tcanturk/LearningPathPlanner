@@ -2,6 +2,7 @@ package com.learningpath
 
 import com.learningpath.agent.DeepSeekAgentService
 import com.learningpath.agent.LlmProvider
+import com.learningpath.agent.SwitchableLlmProvider
 import com.learningpath.model.*
 import com.learningpath.repository.ProfileStorageRepository
 import io.ktor.client.engine.mock.*
@@ -954,5 +955,100 @@ class ApplicationTest {
         // DELETE profile -> 204 then 404
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/profiles/${created.id}").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/profiles/${created.id}").status)
+    }
+
+    @Test
+    fun `agent test mode switches cleanly between OK, BROKEN, and NO_LLM`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val healthyProvider = object : LlmProvider {
+            override val providerName = "mock-ok"
+            override val modelName = "ok-v1"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String =
+                """{"summary":"Live OK coach reply.","advice":[{"skillName":"Kotlin","whyItMatters":"Core","miniProject":"CLI","resources":["kotlinlang.org"]}]}"""
+        }
+
+        val switcher = SwitchableLlmProvider(healthyProvider)
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                switchableLlmProvider = switcher,
+                agentService = DeepSeekAgentService(llmProvider = switcher)
+            )
+        }
+
+        val profile = json.decodeFromString<UserProfile>(
+            client.post("/api/profiles") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(ProfileUpsertRequest(
+                    name = "TestUser",
+                    goal = LearningGoalInput(title = "Kotlin", targetSkillIds = listOf(124))
+                )))
+            }.bodyAsText()
+        )
+
+        // 1. NO_LLM disables AI and uses deterministic fallback
+        val noLlmStatus = json.decodeFromString<AgentStatusResponse>(
+            client.post("/api/agent/mode") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentModeUpdateRequest(LlmTestMode.NO_LLM)))
+            }.bodyAsText()
+        )
+        assertFalse(noLlmStatus.enabled)
+        assertEquals(LlmTestMode.NO_LLM, noLlmStatus.mode)
+
+        val noLlmCoach = json.decodeFromString<AgentPlanResponse>(
+            client.post("/api/agent/recommend") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id)))
+            }.bodyAsText()
+        )
+        assertTrue(noLlmCoach.fallbackUsed)
+
+        // 2. BROKEN keeps AI UI active, alternates garbage response and no-response error -> both fall back safely
+        val brokenStatus = json.decodeFromString<AgentStatusResponse>(
+            client.post("/api/agent/mode") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentModeUpdateRequest(LlmTestMode.BROKEN)))
+            }.bodyAsText()
+        )
+        assertTrue(brokenStatus.enabled)
+        assertEquals(LlmTestMode.BROKEN, brokenStatus.mode)
+
+        val brokenCall1 = json.decodeFromString<AgentPlanResponse>(
+            client.post("/api/agent/recommend") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id)))
+            }.bodyAsText()
+        )
+        assertTrue(brokenCall1.fallbackUsed)
+
+        val brokenCall2 = json.decodeFromString<AgentPlanResponse>(
+            client.post("/api/agent/recommend") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id)))
+            }.bodyAsText()
+        )
+        assertTrue(brokenCall2.fallbackUsed)
+        assertTrue(brokenCall2.fallbackReason?.contains("Simulated Broken LLM") == true)
+
+        // 3. Back to OK restores live provider
+        val okStatus = json.decodeFromString<AgentStatusResponse>(
+            client.post("/api/agent/mode") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentModeUpdateRequest(LlmTestMode.OK)))
+            }.bodyAsText()
+        )
+        assertTrue(okStatus.enabled)
+        assertEquals(LlmTestMode.OK, okStatus.mode)
+
+        val okCoach = json.decodeFromString<AgentPlanResponse>(
+            client.post("/api/agent/recommend") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(AgentRecommendRequest(profileId = profile.id)))
+            }.bodyAsText()
+        )
+        assertFalse(okCoach.fallbackUsed)
+        assertEquals("Live OK coach reply.", okCoach.summary)
     }
 }

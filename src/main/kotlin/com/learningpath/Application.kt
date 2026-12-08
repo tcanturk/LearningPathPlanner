@@ -1,6 +1,8 @@
 package com.learningpath
 
 import com.learningpath.agent.DeepSeekAgentService
+import com.learningpath.agent.OpenAiCompatibleLlmProvider
+import com.learningpath.agent.SwitchableLlmProvider
 import com.learningpath.model.ApiError
 import com.learningpath.repository.ProfileStorageRepository
 import com.learningpath.repository.SkillGraphRepository
@@ -23,7 +25,10 @@ fun main(args: Array<String>) {
 
 fun Application.module(
     storageRepository: ProfileStorageRepository = ProfileStorageRepository(),
-    agentService: DeepSeekAgentService = DeepSeekAgentService()
+    switchableLlmProvider: SwitchableLlmProvider? = SwitchableLlmProvider(OpenAiCompatibleLlmProvider()),
+    agentService: DeepSeekAgentService = DeepSeekAgentService(
+        llmProvider = switchableLlmProvider ?: OpenAiCompatibleLlmProvider()
+    )
 ) {
     val skillGraph = SkillGraphRepository()
     val service = LearningPathService(skillGraph, storageRepository)
@@ -64,5 +69,5 @@ fun Application.module(
         }
     }
 
-    configureRouting(service, agentService)
+    configureRouting(service, agentService, switchableLlmProvider)
 }

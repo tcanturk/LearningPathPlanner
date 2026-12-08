@@ -1,6 +1,7 @@
 package com.learningpath.routes
 
 import com.learningpath.agent.DeepSeekAgentService
+import com.learningpath.agent.SwitchableLlmProvider
 import com.learningpath.model.*
 import com.learningpath.service.LearningPathService
 import io.ktor.http.*
@@ -13,7 +14,8 @@ import io.ktor.server.routing.*
 
 fun Application.configureRouting(
     service: LearningPathService,
-    agentService: DeepSeekAgentService
+    agentService: DeepSeekAgentService,
+    switchableLlmProvider: SwitchableLlmProvider? = null
 ) {
     routing {
         staticResources("/", "static")
@@ -94,7 +96,16 @@ fun Application.configureRouting(
             }
 
             get("/agent/status") {
-                call.respond(agentService.status())
+                val base = agentService.status()
+                call.respond(base.copy(mode = switchableLlmProvider?.mode ?: LlmTestMode.OK))
+            }
+
+            post("/agent/mode") {
+                val switcher = switchableLlmProvider
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("LLM test mode switcher is not enabled"))
+                val req = call.receive<AgentModeUpdateRequest>()
+                switcher.switchMode(req.mode)
+                call.respond(agentService.status().copy(mode = switcher.mode))
             }
 
             post("/agent/recommend") {

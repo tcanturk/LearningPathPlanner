@@ -7,8 +7,16 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Ultra-Clean Minimal Top Bar -->
+  <!-- Ultra-Clean Minimal Top Bar + LLM Test Mode Switcher -->
   <header class="topbar">
+    <div class="llm-mode-bar" role="group" aria-label="LLM Test Mode">
+      <span class="llm-mode-label">AI Test:</span>
+      <div class="llm-mode-pills">
+        <button id="modeBtnNoLlm" class="llm-mode-btn" type="button" onclick="setLlmTestMode('NO_LLM')">No LLM</button>
+        <button id="modeBtnBrokenLlm" class="llm-mode-btn" type="button" onclick="setLlmTestMode('BROKEN')">Broken LLM</button>
+        <button id="modeBtnOkLlm" class="llm-mode-btn active" type="button" onclick="setLlmTestMode('OK')">OK LLM</button>
+      </div>
+    </div>
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-icon">🧭</span>

@@ -60,13 +60,55 @@ body {
 .topbar-inner {
   max-width: 560px;
   margin: 0 auto;
-  height: 56px;
+  height: 54px;
   padding: 0 1rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
 }
+
+/* Slim Top LLM Test Mode Switcher (No LLM / Broken LLM / OK LLM) */
+.llm-mode-bar {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0.35rem 1rem 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.llm-mode-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.llm-mode-pills {
+  display: flex;
+  gap: 0.3rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.16rem;
+}
+.llm-mode-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.22rem 0.62rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.llm-mode-btn:hover { color: var(--text); }
+.llm-mode-btn.active[id="modeBtnNoLlm"] { background: var(--slate-node); color: #ffffff; }
+.llm-mode-btn.active[id="modeBtnBrokenLlm"] { background: #dc2626; color: #ffffff; }
+.llm-mode-btn.active[id="modeBtnOkLlm"] { background: var(--emerald); color: #ffffff; }
 
 .brand { display: flex; align-items: center; gap: 0.4rem; font-weight: 800; font-size: 1.05rem; }
 .top-progress { display: flex; align-items: center; gap: 0.5rem; flex: 1; max-width: 190px; }

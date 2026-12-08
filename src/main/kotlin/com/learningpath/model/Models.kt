@@ -282,10 +282,23 @@ data class TopicBreakdownResponse(
 )
 
 @Serializable
+enum class LlmTestMode {
+    OK,
+    BROKEN,
+    NO_LLM
+}
+
+@Serializable
+data class AgentModeUpdateRequest(
+    val mode: LlmTestMode
+)
+
+@Serializable
 data class AgentStatusResponse(
     val enabled: Boolean,
     val provider: String,
-    val model: String
+    val model: String,
+    val mode: LlmTestMode = LlmTestMode.OK
 )
 
 @Serializable

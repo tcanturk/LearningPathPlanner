@@ -15,6 +15,7 @@ const state = {
   coachChatHistory: [],
   tutorChatHistory: [],
   llmEnabled: false,
+  llmMode: "OK",
   llmProvider: "deepseek",
   llmModel: "deepseek-chat"
 };
@@ -632,6 +633,9 @@ async function runTeachMe(question = null) {
         })
       })
     );
+    if (resp.fallbackUsed && resp.fallbackReason) {
+      showAiNotification("⚠ Fallback Used", resp.fallbackReason, true);
+    }
     const userLabel = question || `Explain ${ctx.topic.title} using my stack`;
     const replySummary = resp.answerToQuestion || resp.explanation;
     state.tutorChatHistory.push(
@@ -702,6 +706,9 @@ async function runPlaygroundEvaluate() {
         })
       })
     );
+    if (resp.fallbackUsed && resp.fallbackReason) {
+      showAiNotification("⚠ Playground Fallback", resp.fallbackReason, true);
+    }
     consoleEl.classList.add(resp.passed ? "passed" : "failed");
     consoleEl.innerHTML = `
       <strong>${resp.passed ? "✅ Passed!" : "🔧 Almost there"}</strong>
@@ -727,6 +734,9 @@ async function runGenerateQuiz() {
         body: JSON.stringify({ focusTopic: ctx.topic.title })
       })
     );
+    if (resp.fallbackUsed && resp.fallbackReason) {
+      showAiNotification("⚠ Quiz Fallback", resp.fallbackReason, true);
+    }
     box.innerHTML = resp.questions.map((q, qIdx) => `
       <div class="quiz-card" id="quizCard${qIdx}">
         <strong>${qIdx + 1}. ${escapeHtml(q.question)}</strong>
@@ -800,6 +810,9 @@ async function askCoach() {
         })
       })
     );
+    if (resp.fallbackUsed && resp.fallbackReason) {
+      showAiNotification("⚠ Coach Fallback", resp.fallbackReason, true);
+    }
     const userLabel = question || "Review my profile & suggest next steps";
     state.coachChatHistory.push(
       { role: "user", text: userLabel },
@@ -1138,20 +1151,51 @@ function bindEvents() {
   });
 }
 
-async function init() {
-  const [skills, agentStatus] = await Promise.all([
-    api("/api/skills"),
-    api("/api/agent/status").catch(() => ({ enabled: false }))
-  ]);
-  state.skills = skills;
+function applyAgentStatus(agentStatus) {
   state.llmEnabled = Boolean(agentStatus?.enabled);
+  state.llmMode = agentStatus?.mode || (state.llmEnabled ? "OK" : "NO_LLM");
   state.llmProvider = agentStatus?.provider || "deepseek";
   state.llmModel = agentStatus?.model || "deepseek-chat";
 
-  if (state.llmEnabled) {
-    document.querySelectorAll(".llm-only").forEach(el => el.classList.remove("hidden"));
-    document.getElementById("coachModelBadge").textContent = `${state.llmProvider} · ${state.llmModel}`;
+  document.querySelectorAll(".llm-only").forEach(el => {
+    el.classList.toggle("hidden", !state.llmEnabled);
+  });
+  document.getElementById("coachModelBadge").textContent = `${state.llmProvider} · ${state.llmModel}`;
+
+  document.getElementById("modeBtnNoLlm")?.classList.toggle("active", state.llmMode === "NO_LLM");
+  document.getElementById("modeBtnBrokenLlm")?.classList.toggle("active", state.llmMode === "BROKEN");
+  document.getElementById("modeBtnOkLlm")?.classList.toggle("active", state.llmMode === "OK");
+
+  if (!state.llmEnabled && state.activeTab === "coach") {
+    window.switchAppTab("learn");
   }
+}
+
+window.setLlmTestMode = async (mode) => {
+  try {
+    const status = await api("/api/agent/mode", {
+      method: "POST",
+      body: JSON.stringify({ mode })
+    });
+    applyAgentStatus(status);
+    const label = mode === "NO_LLM"
+      ? "No LLM (offline mode)"
+      : mode === "BROKEN"
+        ? "Broken LLM (garbage / timeout fallback test)"
+        : (status.enabled ? "OK LLM (live AI active)" : "OK LLM (no API key — offline fallback)");
+    showToast(`Mode: ${label}`);
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+async function init() {
+  const [skills, agentStatus] = await Promise.all([
+    api("/api/skills"),
+    api("/api/agent/status").catch(() => ({ enabled: false, mode: "NO_LLM" }))
+  ]);
+  state.skills = skills;
+  applyAgentStatus(agentStatus);
   populateSkillPickers();
   bindEvents();
   await loadProfiles();
