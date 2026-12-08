@@ -12,6 +12,7 @@ const state = {
   collapsedModules: new Set(),
   expandedNodes: new Set(), // `${stepId}::${topicId}` expanded inline on same screen
   contextTarget: null,
+  activeModalContext: null, // { step, topic, parentTopicId }
   showExcluded: false,
   llmEnabled: false,
   llmProvider: "deepseek",
@@ -752,7 +753,18 @@ window.openSubTopicDetail = (stepId, parentTopicId, subId) => {
   renderTopicModal(step, sub, parent.children, parentTopicId);
 };
 
+const CODING_CATEGORIES = new Set(["language", "backend", "frontend", "database", "mobile", "devops", "ai", "testing", "custom", "data"]);
+
+window.switchTopicTab = (tabName) => {
+  ["lesson", "playground", "quiz"].forEach(name => {
+    const cap = name.charAt(0).toUpperCase() + name.slice(1);
+    document.getElementById(`tab${cap}Btn`).classList.toggle("active", name === tabName);
+    document.getElementById(`tabPanel${cap}`).classList.toggle("hidden", name !== tabName);
+  });
+};
+
 function renderTopicModal(step, topic, siblingList, parentTopicId) {
+  state.activeModalContext = { step, topic, parentTopicId };
   const completedSet = new Set(step.completedSubTopics || []);
   const isDone = step.status === "DONE" || completedSet.has(topic.title);
   const parentTopics = getUnitTopics(step);
@@ -778,6 +790,20 @@ function renderTopicModal(step, topic, siblingList, parentTopicId) {
   document.getElementById("missionExplanation").textContent = topic.explanation;
   document.getElementById("missionCode").textContent = topic.example;
   document.getElementById("missionExercise").textContent = topic.practiceTask;
+
+  // Show/hide Code Playground tab depending on whether skill is coding-related
+  const isCoding = CODING_CATEGORIES.has((step.category || "").toLowerCase());
+  document.getElementById("tabPlaygroundBtn").classList.toggle("hidden", !isCoding);
+  document.getElementById("playgroundChallengeText").textContent = topic.practiceTask;
+  document.getElementById("pgLangBadge").textContent = `${step.skillName} Playground`;
+  document.getElementById("playgroundEditor").value = `${topic.example}\n\n// TODO: ${topic.practiceTask}\n`;
+  document.getElementById("playgroundConsole").classList.add("hidden");
+  document.getElementById("playgroundConsole").innerHTML = "";
+  document.getElementById("teachOutput").classList.add("hidden");
+  document.getElementById("teachOutput").innerHTML = "";
+  document.getElementById("tutorQuestionInput").value = "";
+  document.getElementById("quizContainer").innerHTML = "";
+  switchTopicTab("lesson");
 
   let completeBtn;
   if (isDone) {
@@ -937,6 +963,20 @@ function bindEvents() {
   document.getElementById("closeMissionBtn").addEventListener("click", () => {
     document.getElementById("questMissionModal").classList.add("hidden");
   });
+
+  document.getElementById("teachMeBtn").addEventListener("click", () => runTeachMe(null));
+  document.getElementById("askTutorBtn").addEventListener("click", () => {
+    const q = document.getElementById("tutorQuestionInput").value.trim();
+    if (q) runTeachMe(q);
+  });
+  document.getElementById("pgRunBtn").addEventListener("click", runPlaygroundEvaluate);
+  document.getElementById("pgResetBtn").addEventListener("click", () => {
+    const ctx = state.activeModalContext;
+    if (ctx) {
+      document.getElementById("playgroundEditor").value = `${ctx.topic.example}\n\n// TODO: ${ctx.topic.practiceTask}\n`;
+    }
+  });
+  document.getElementById("generateQuizBtn").addEventListener("click", runGenerateQuiz);
 
   document.getElementById("wizardNextBtn").addEventListener("click", () => setWizardStep(2));
   document.getElementById("wizardBackBtn").addEventListener("click", () => setWizardStep(1));
@@ -1171,6 +1211,116 @@ function bindEvents() {
     }
   });
 }
+
+async function runTeachMe(question = null) {
+  const ctx = state.activeModalContext;
+  if (!ctx || !state.activeProfileId) return;
+  const out = document.getElementById("teachOutput");
+  out.classList.remove("hidden");
+  out.innerHTML = `<p class="muted">AI Tutor preparing personalized lesson...</p>`;
+  try {
+    const resp = await withAiMachine(`AI TUTOR · TEACHING "${ctx.topic.title.toUpperCase()}"...`, () =>
+      api(`/api/agent/teach/${state.activeProfileId}/${ctx.step.id}`, {
+        method: "POST",
+        body: JSON.stringify({ topicTitle: ctx.topic.title, question })
+      })
+    );
+    out.innerHTML = `
+      <div class="detail-top">
+        <strong>✨ Personalized Lesson (${escapeHtml(resp.source)})</strong>
+        <span class="pill-dark">${resp.fallbackUsed ? "Offline" : "Live AI"}</span>
+      </div>
+      <p><strong>Bridge from your stack:</strong> ${escapeHtml(resp.analogyFromKnown)}</p>
+      <p>${escapeHtml(resp.explanation)}</p>
+      ${resp.codeExample ? `<pre class="detail-code"><code>${escapeHtml(resp.codeExample)}</code></pre>` : ""}
+      ${resp.commonPitfalls?.length ? `<div><strong>Watch out for:</strong><ul>${resp.commonPitfalls.map(p => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>` : ""}
+      ${resp.answerToQuestion ? `<div class="exercise-box"><strong>Answer:</strong> ${escapeHtml(resp.answerToQuestion)}</div>` : ""}
+    `;
+  } catch (err) {
+    out.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function runPlaygroundEvaluate() {
+  const ctx = state.activeModalContext;
+  if (!ctx || !state.activeProfileId) return;
+  const code = document.getElementById("playgroundEditor").value;
+  const consoleEl = document.getElementById("playgroundConsole");
+  consoleEl.classList.remove("hidden", "passed", "failed");
+  consoleEl.innerHTML = `<p class="muted">Evaluating your code...</p>`;
+  try {
+    const resp = await withAiMachine(`CODE PLAYGROUND · EVALUATING ${ctx.step.skillName.toUpperCase()}...`, () =>
+      api(`/api/agent/playground/${state.activeProfileId}/${ctx.step.id}`, {
+        method: "POST",
+        body: JSON.stringify({
+          topicTitle: ctx.topic.title,
+          exercisePrompt: ctx.topic.practiceTask,
+          userCode: code
+        })
+      })
+    );
+    consoleEl.classList.add(resp.passed ? "passed" : "failed");
+    consoleEl.innerHTML = `
+      <div class="detail-top">
+        <strong>${resp.passed ? "✅ Challenge Passed!" : "🔧 Needs a Tweak"}</strong>
+        <span class="pill-dark">${escapeHtml(resp.source)}</span>
+      </div>
+      <pre class="pg-output-pre">${escapeHtml(resp.simulatedOutput)}</pre>
+      <p>${escapeHtml(resp.feedback)}</p>
+      ${resp.hint ? `<p class="muted"><strong>Hint:</strong> ${escapeHtml(resp.hint)}</p>` : ""}
+      ${resp.improvedSnippet ? `<pre class="detail-code"><code>${escapeHtml(resp.improvedSnippet)}</code></pre>` : ""}
+    `;
+    showAiNotification(
+      resp.passed ? "✅ Playground Passed" : "🔧 Playground Feedback",
+      resp.feedback,
+      resp.fallbackUsed
+    );
+  } catch (err) {
+    consoleEl.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function runGenerateQuiz() {
+  const ctx = state.activeModalContext;
+  if (!ctx || !state.activeProfileId) return;
+  const box = document.getElementById("quizContainer");
+  box.innerHTML = `<p class="muted">Generating 2-question quick check...</p>`;
+  try {
+    const resp = await withAiMachine(`QUICK CHECK · CREATING QUIZ FOR "${ctx.topic.title.toUpperCase()}"...`, () =>
+      api(`/api/agent/quiz/${state.activeProfileId}/${ctx.step.id}`, {
+        method: "POST",
+        body: JSON.stringify({ focusTopic: ctx.topic.title })
+      })
+    );
+    box.innerHTML = resp.questions.map((q, qIdx) => `
+      <div class="quiz-card" id="quizCard${qIdx}">
+        <strong>${qIdx + 1}. ${escapeHtml(q.question)}</strong>
+        ${q.options.map((opt, oIdx) => `
+          <button class="quiz-opt" type="button"
+            onclick="answerQuiz(${qIdx}, ${oIdx}, ${q.correctIndex}, '${escapeHtml(q.explanation).replace(/'/g, "\\'")}')">
+            ${escapeHtml(opt)}
+          </button>
+        `).join("")}
+        <p class="muted hidden" id="quizExp${qIdx}"></p>
+      </div>
+    `).join("");
+  } catch (err) {
+    box.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+window.answerQuiz = (qIdx, selectedIdx, correctIdx, explanation) => {
+  const card = document.getElementById(`quizCard${qIdx}`);
+  const buttons = card.querySelectorAll(".quiz-opt");
+  buttons.forEach((btn, i) => {
+    btn.disabled = true;
+    if (i === correctIdx) btn.classList.add("correct");
+    else if (i === selectedIdx) btn.classList.add("wrong");
+  });
+  const exp = document.getElementById(`quizExp${qIdx}`);
+  exp.textContent = (selectedIdx === correctIdx ? "✓ Correct! " : "✗ Not quite. ") + explanation;
+  exp.classList.remove("hidden");
+};
 
 async function runGapInsightsPopup() {
   if (!state.activeProfileId) return;

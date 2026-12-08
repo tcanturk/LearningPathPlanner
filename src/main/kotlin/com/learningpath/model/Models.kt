@@ -309,6 +309,62 @@ data class RoadmapRefineResponse(
 )
 
 @Serializable
+data class TeachTopicRequest(
+    val topicTitle: String,
+    val question: String? = null
+)
+
+@Serializable
+data class TeachTopicResponse(
+    val source: String,
+    val model: String,
+    val analogyFromKnown: String,
+    val explanation: String,
+    val codeExample: String,
+    val commonPitfalls: List<String> = emptyList(),
+    val answerToQuestion: String? = null,
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
+data class PlaygroundEvaluateRequest(
+    val topicTitle: String,
+    val exercisePrompt: String,
+    val userCode: String
+)
+
+@Serializable
+data class PlaygroundEvaluateResponse(
+    val source: String,
+    val model: String,
+    val passed: Boolean,
+    val simulatedOutput: String,
+    val feedback: String,
+    val hint: String? = null,
+    val improvedSnippet: String? = null,
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
+data class QuizQuestion(
+    val question: String,
+    val options: List<String>,
+    val correctIndex: Int,
+    val explanation: String
+)
+
+@Serializable
+data class TopicQuizResponse(
+    val source: String,
+    val model: String,
+    val questions: List<QuizQuestion>,
+    val fallbackUsed: Boolean,
+    val fallbackReason: String? = null
+)
+
+@Serializable
 data class ApiError(
     val error: String
 )

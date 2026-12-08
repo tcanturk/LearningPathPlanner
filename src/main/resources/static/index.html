@@ -155,9 +155,9 @@
   <!-- AI Notification Toast Stack -->
   <div id="aiNotificationArea" class="ai-notify-area"></div>
 
-  <!-- Centered Topic Detail Modal -->
+  <!-- Centered Topic Learning & Playground Modal -->
   <div id="questMissionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-detail">
+    <div class="modal-card modal-detail modal-playground">
       <div class="detail-top">
         <div class="detail-badges">
           <span id="missionBadge" class="pill-amber">Kotlin · T2</span>
@@ -176,15 +176,61 @@
         <span id="missionPrereqs" class="pill-prereq">Prerequisite: —</span>
       </div>
 
-      <div class="detail-section">
-        <h3>Topic Overview</h3>
-        <p id="missionExplanation" class="detail-overview"></p>
+      <!-- Interactive Learning Tabs -->
+      <div class="modal-tabs" role="tablist">
+        <button class="tab-btn active" id="tabLessonBtn" type="button" onclick="switchTopicTab('lesson')">📖 Lesson &amp; Tutor</button>
+        <button class="tab-btn" id="tabPlaygroundBtn" type="button" onclick="switchTopicTab('playground')">💻 Code Playground</button>
+        <button class="tab-btn" id="tabQuizBtn" type="button" onclick="switchTopicTab('quiz')">🧪 Quick Check</button>
       </div>
 
-      <pre class="detail-code"><code id="missionCode"></code></pre>
+      <!-- TAB 1: Lesson & AI Tutor -->
+      <div id="tabPanelLesson" class="tab-panel">
+        <div class="detail-section">
+          <h3>Topic Overview</h3>
+          <p id="missionExplanation" class="detail-overview"></p>
+        </div>
 
-      <div class="exercise-box">
-        <strong>Hands-On Exercise:</strong> <span id="missionExercise"></span>
+        <pre class="detail-code"><code id="missionCode"></code></pre>
+
+        <div class="exercise-box">
+          <strong>Hands-On Exercise:</strong> <span id="missionExercise"></span>
+        </div>
+
+        <div class="tutor-interactive llm-only hidden" id="tutorInteractiveBox">
+          <div class="picker-controls">
+            <button id="teachMeBtn" class="btn btn-violet btn-sm" type="button">✨ Teach Me (Analogy from My Stack)</button>
+            <input type="text" id="tutorQuestionInput" placeholder="Ask a question about this topic..." style="flex:1" />
+            <button id="askTutorBtn" class="btn btn-blue btn-sm" type="button">Ask</button>
+          </div>
+          <div id="teachOutput" class="teach-output hidden"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Swift Playgrounds-Style Interactive Code Lab -->
+      <div id="tabPanelPlayground" class="tab-panel hidden">
+        <div class="exercise-box">
+          <strong>Challenge:</strong> <span id="playgroundChallengeText"></span>
+        </div>
+        <div class="pg-editor-wrap">
+          <div class="pg-editor-bar">
+            <span id="pgLangBadge" class="muted">Interactive Editor</span>
+            <div class="toolbar-actions">
+              <button id="pgResetBtn" class="btn btn-ghost btn-sm" type="button">↺ Reset Starter</button>
+              <button id="pgRunBtn" class="btn btn-emerald btn-sm" type="button">▶ Run &amp; Evaluate</button>
+            </div>
+          </div>
+          <textarea id="playgroundEditor" class="pg-editor" rows="8" spellcheck="false"></textarea>
+        </div>
+        <div id="playgroundConsole" class="pg-console hidden"></div>
+      </div>
+
+      <!-- TAB 3: Quick Check Mini-Quiz -->
+      <div id="tabPanelQuiz" class="tab-panel hidden">
+        <div class="picker-header">
+          <p class="muted">Verify your understanding before completing this topic.</p>
+          <button id="generateQuizBtn" class="btn btn-violet btn-sm" type="button">🧪 Start 2-Question Check</button>
+        </div>
+        <div id="quizContainer" class="quiz-container"></div>
       </div>
 
       <div class="detail-footer" id="missionFooter"></div>

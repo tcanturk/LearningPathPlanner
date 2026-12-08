@@ -79,8 +79,20 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Choice:** Option 2 — separate per-user files storing known skills before goals and path; 2-step onboarding with confirmation; cross-stack bridge recommendations (static + LLM); Matrix AI animation bar; full-screen Quest Map with zero right-side drawer.
 - **Why:** Reduces visual overwhelm so learners immediately see a playable game path while surfacing real ecosystem equivalents (e.g. `C#/.NET -> Kotlin` recommending Gradle/Ktor/Coroutines).
 - **Agent's role:** User defined all 5 UX & storage requirements and approved the implementation plan before coding.
-- **Commits:** *(tagged `Decision: D4`)*
+- **Commits:** `1269250`, `6edb676` (tagged `Decision: D4`)
 - **Looking back:** Cleaner separation of concerns in both storage and UI flow.
+
+### D5. Interactive AI Tutor, Swift Playgrounds-style code lab, and Quick Check quiz
+
+- **When:** day 5
+- **Area:** interface, agent setup, architecture
+- **Context:** After organizing the SkillPath map and sub-nodes, learners needed an interactive way to actually *learn* and practice each topic rather than only reading static summaries.
+- **Options considered:** (1) Static reading cards + external docs links; (2) Embed a 3-tab interactive learning modal per topic: AI Tutor (stack-analogy lesson + topic Q&A), Swift Playgrounds-style Code Playground with AI evaluation & console output, and a Quick Check mini-quiz (all with deterministic fallbacks).
+- **Choice:** Option 2 — add `/api/agent/teach`, `/api/agent/playground`, and `/api/agent/quiz` behind `LlmProvider`, rendered as clean tabs inside the Topic Detail Modal (showing the Code Playground for coding topics).
+- **Why:** Turns the learning path into an active hands-on studio while staying 100% safe without executing untrusted user code on the server.
+- **Agent's role:** User proposed the Swift Playgrounds-style interactive coding lab combined with AI tutoring and quiz checks.
+- **Commits:** *(tagged `Decision: D5`)*
+- **Looking back:** Strong differentiator for the demo while reusing our pluggable `LlmProvider` and fallback pattern.
 
 ## Anything else
 

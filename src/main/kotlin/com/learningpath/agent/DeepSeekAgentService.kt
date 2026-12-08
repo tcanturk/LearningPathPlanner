@@ -49,6 +49,29 @@ private data class LlmRoadmapPayload(
     val refinements: List<RoadmapRefinementItem> = emptyList()
 )
 
+@Serializable
+private data class LlmTeachPayload(
+    val analogyFromKnown: String = "",
+    val explanation: String,
+    val codeExample: String = "",
+    val commonPitfalls: List<String> = emptyList(),
+    val answerToQuestion: String? = null
+)
+
+@Serializable
+private data class LlmPlaygroundPayload(
+    val passed: Boolean = false,
+    val simulatedOutput: String = "",
+    val feedback: String,
+    val hint: String? = null,
+    val improvedSnippet: String? = null
+)
+
+@Serializable
+private data class LlmQuizPayload(
+    val questions: List<QuizQuestion> = emptyList()
+)
+
 class DeepSeekAgentService(
     private val llmProvider: LlmProvider = OpenAiCompatibleLlmProvider(),
     urlFetchEngine: HttpClientEngine = CIO.create()
@@ -394,6 +417,244 @@ class DeepSeekAgentService(
             )
         }
     }
+
+    suspend fun teachTopic(
+        profile: UserProfile,
+        step: LearningStep,
+        request: TeachTopicRequest
+    ): TeachTopicResponse {
+        val knownSummary = profile.currentSkills.joinToString(", ") { "${it.name} (${it.level.name.lowercase()})" }
+            .ifBlank { "general programming" }
+        if (!llmProvider.isConfigured()) {
+            return teachFallback(step, request, knownSummary, "${llmProvider.providerName} API key not configured.")
+        }
+
+        val systemPrompt = """
+            You are an interactive coding tutor like Swift Playgrounds.
+            Teach the requested topic using a clear analogy from the learner's known skills, a concise explanation,
+            a short runnable code example, and 2 common pitfalls. If the learner asked a question, answer it directly.
+            Respond ONLY with valid JSON:
+            {
+              "analogyFromKnown": "1-2 sentence analogy comparing to learner's known stack",
+              "explanation": "Clear 3-4 sentence explanation",
+              "codeExample": "Short, clean code example",
+              "commonPitfalls": ["Pitfall 1", "Pitfall 2"],
+              "answerToQuestion": "Direct answer if a question was asked, otherwise null"
+            }
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("Learner: ${profile.name}, Known skills: $knownSummary")
+            appendLine("Target skill: ${step.skillName}")
+            appendLine("Topic to teach: ${request.topicTitle}")
+            if (!request.question.isNullOrBlank()) {
+                appendLine("Learner's question: ${request.question}")
+            }
+        }
+
+        return try {
+            val content = llmProvider.completeJson(systemPrompt, userPrompt)
+            val parsed = json.decodeFromString<LlmTeachPayload>(cleanJson(content))
+            TeachTopicResponse(
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
+                analogyFromKnown = parsed.analogyFromKnown,
+                explanation = parsed.explanation,
+                codeExample = parsed.codeExample,
+                commonPitfalls = parsed.commonPitfalls,
+                answerToQuestion = parsed.answerToQuestion,
+                fallbackUsed = false
+            )
+        } catch (e: Exception) {
+            teachFallback(step, request, knownSummary, "${llmProvider.providerName} teach call failed (${e::class.simpleName}).")
+        }
+    }
+
+    suspend fun evaluatePlayground(
+        profile: UserProfile,
+        step: LearningStep,
+        request: PlaygroundEvaluateRequest
+    ): PlaygroundEvaluateResponse {
+        val code = request.userCode.trim()
+        if (code.length < 8) {
+            return PlaygroundEvaluateResponse(
+                source = "validator",
+                model = "rubric-check",
+                passed = false,
+                simulatedOutput = "// No executable code submitted yet.",
+                feedback = "Write a few lines of ${step.skillName} code solving the exercise, then click Run & Evaluate.",
+                hint = "Start from the starter code and complete the required logic.",
+                fallbackUsed = true
+            )
+        }
+
+        if (!llmProvider.isConfigured()) {
+            return playgroundFallback(step, request, "${llmProvider.providerName} API key not configured.")
+        }
+
+        val systemPrompt = """
+            You are an interactive code playground evaluator (like Swift Playgrounds live feedback).
+            Do NOT execute untrusted code — mentally trace the learner's code for the given exercise, simulate its console output,
+            judge whether it solves the exercise (passed: true/false), give encouraging mentor feedback, a hint if not passed,
+            and an optional short improvedSnippet.
+            Respond ONLY with valid JSON:
+            {
+              "passed": true,
+              "simulatedOutput": "Simulated console output or compile result",
+              "feedback": "2 sentence encouraging technical feedback",
+              "hint": "Optional hint if passed is false, else null",
+              "improvedSnippet": "Optional idiomatic improvement, else null"
+            }
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("Target skill: ${step.skillName} | Topic: ${request.topicTitle}")
+            appendLine("Exercise: ${request.exercisePrompt}")
+            appendLine("Learner's code:")
+            appendLine(code.take(3000))
+        }
+
+        return try {
+            val content = llmProvider.completeJson(systemPrompt, userPrompt)
+            val parsed = json.decodeFromString<LlmPlaygroundPayload>(cleanJson(content))
+            PlaygroundEvaluateResponse(
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
+                passed = parsed.passed,
+                simulatedOutput = parsed.simulatedOutput,
+                feedback = parsed.feedback,
+                hint = parsed.hint,
+                improvedSnippet = parsed.improvedSnippet,
+                fallbackUsed = false
+            )
+        } catch (e: Exception) {
+            playgroundFallback(step, request, "${llmProvider.providerName} playground evaluator failed (${e::class.simpleName}).")
+        }
+    }
+
+    suspend fun generateQuiz(
+        profile: UserProfile,
+        step: LearningStep,
+        topicTitle: String
+    ): TopicQuizResponse {
+        if (!llmProvider.isConfigured()) {
+            return quizFallback(step, topicTitle, "${llmProvider.providerName} API key not configured.")
+        }
+
+        val systemPrompt = """
+            Create 2 concise multiple-choice comprehension questions to verify the learner mastered the topic.
+            Each question must have 3-4 options and a 0-based correctIndex.
+            Respond ONLY with valid JSON:
+            {
+              "questions": [
+                {
+                  "question": "Short technical question",
+                  "options": ["Option A", "Option B", "Option C"],
+                  "correctIndex": 0,
+                  "explanation": "1 sentence explanation of why the answer is correct"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val userPrompt = "Skill: ${step.skillName}\nTopic: $topicTitle\nLearner known skills: ${profile.currentSkills.joinToString(", ") { it.name }}"
+
+        return try {
+            val content = llmProvider.completeJson(systemPrompt, userPrompt)
+            val parsed = json.decodeFromString<LlmQuizPayload>(cleanJson(content))
+            val valid = parsed.questions.filter { it.options.size >= 2 && it.correctIndex in it.options.indices }
+            if (valid.isEmpty()) error("No valid quiz questions returned")
+            TopicQuizResponse(
+                source = llmProvider.providerName,
+                model = llmProvider.modelName,
+                questions = valid.take(3),
+                fallbackUsed = false
+            )
+        } catch (e: Exception) {
+            quizFallback(step, topicTitle, "${llmProvider.providerName} quiz generation failed (${e::class.simpleName}).")
+        }
+    }
+
+    private fun teachFallback(
+        step: LearningStep,
+        request: TeachTopicRequest,
+        knownSummary: String,
+        reason: String
+    ): TeachTopicResponse {
+        val matchingTopic = step.coreTopics.firstOrNull { it.title.equals(request.topicTitle, ignoreCase = true) }
+        return TeachTopicResponse(
+            source = "fallback",
+            model = "offline-tutor",
+            analogyFromKnown = "Connect ${request.topicTitle} in ${step.skillName} back to patterns you already know from $knownSummary.",
+            explanation = matchingTopic?.explanation ?: "Focus on core syntax, data flow, and testing for ${request.topicTitle} in ${step.skillName}.",
+            codeExample = matchingTopic?.example ?: "// Starter example for ${request.topicTitle}",
+            commonPitfalls = listOf(
+                "Skipping edge-case and null/error handling in ${step.skillName}.",
+                "Writing monolithic logic instead of small testable functions."
+            ),
+            answerToQuestion = request.question?.takeIf { it.isNotBlank() }?.let {
+                "Offline tutor note for \"$it\": review the example above and test one small variation in the Playground tab."
+            },
+            fallbackUsed = true,
+            fallbackReason = reason
+        )
+    }
+
+    private fun playgroundFallback(
+        step: LearningStep,
+        request: PlaygroundEvaluateRequest,
+        reason: String
+    ): PlaygroundEvaluateResponse {
+        val lines = request.userCode.trim().lines().filter { it.isNotBlank() }
+        val looksSubstantial = lines.size >= 2 && request.userCode.trim().length >= 25
+        return PlaygroundEvaluateResponse(
+            source = "fallback",
+            model = "offline-rubric",
+            passed = looksSubstantial,
+            simulatedOutput = if (looksSubstantial) "[Offline Check] Syntax structure looks reasonable (${lines.size} lines)." else "[Offline Check] Code looks incomplete.",
+            feedback = if (looksSubstantial) {
+                "Nice attempt on ${request.topicTitle}! Run it locally in your ${step.skillName} toolchain to verify runtime output."
+            } else {
+                "Add a bit more implementation to address: ${request.exercisePrompt}"
+            },
+            hint = if (looksSubstantial) null else "Include a function or type definition matching the exercise.",
+            fallbackUsed = true,
+            fallbackReason = reason
+        )
+    }
+
+    private fun quizFallback(
+        step: LearningStep,
+        topicTitle: String,
+        reason: String
+    ): TopicQuizResponse = TopicQuizResponse(
+        source = "fallback",
+        model = "offline-quiz",
+        questions = listOf(
+            QuizQuestion(
+                question = "What is the best way to validate your understanding of $topicTitle in ${step.skillName}?",
+                options = listOf(
+                    "Build a small, testable example covering happy and edge cases",
+                    "Memorize syntax without writing code",
+                    "Skip prerequisites and deploy directly"
+                ),
+                correctIndex = 0,
+                explanation = "Hands-on, tested mini-exercises cement concepts far better than passive reading."
+            ),
+            QuizQuestion(
+                question = "When transitioning to ${step.skillName} from another stack, what should you check first?",
+                options = listOf(
+                    "Copy-paste syntax from your old language unchanged",
+                    "Map idioms, types, and error-handling patterns to ${step.skillName} conventions",
+                    "Avoid reading official documentation"
+                ),
+                correctIndex = 1,
+                explanation = "Mapping familiar concepts to idiomatic ${step.skillName} patterns avoids subtle bugs."
+            )
+        ),
+        fallbackUsed = true,
+        fallbackReason = reason
+    )
 
     private fun cleanJson(content: String): String = content
         .removePrefix("```json")

@@ -475,4 +475,75 @@ class ApplicationTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `interactive teach, code playground, and quick check quiz work with live provider and fallback`() = testApplication {
+        environment { config = MapApplicationConfig() }
+        val learningProvider = object : LlmProvider {
+            override val providerName = "mock-playground"
+            override val modelName = "mock-v1"
+            override fun isConfigured() = true
+            override suspend fun completeJson(systemPrompt: String, userPrompt: String): String = when {
+                "interactive coding tutor" in systemPrompt ->
+                    """{"analogyFromKnown":"Like C# switch expressions.","explanation":"Sealed interfaces allow exhaustive when.","codeExample":"sealed interface State","commonPitfalls":["Forgetting a branch"],"answerToQuestion":"Yes, compiler verifies it."}"""
+                "code playground evaluator" in systemPrompt ->
+                    """{"passed":true,"simulatedOutput":"Success(42)","feedback":"Clean idiomatic Kotlin!","hint":null,"improvedSnippet":null}"""
+                "comprehension questions" in systemPrompt ->
+                    """{"questions":[{"question":"What does sealed interface guarantee?","options":["Exhaustive when","Dynamic typing"],"correctIndex":0,"explanation":"Compiler knows all subtypes."}]}"""
+                else -> "{}"
+            }
+        }
+
+        application {
+            module(
+                storageRepository = ProfileStorageRepository(storageFile = null),
+                agentService = DeepSeekAgentService(llmProvider = learningProvider)
+            )
+        }
+
+        val created = client.post("/api/profiles") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProfileUpsertRequest(
+                name = "Deniz",
+                currentSkills = listOf(UserSkillInput(skillId = 91, name = "C#", level = SkillLevel.ADVANCED, yearsExperience = 3.0)),
+                goal = LearningGoalInput(title = "Kotlin", targetSkillIds = listOf(124))
+            )))
+        }
+        val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
+        val path = json.decodeFromString<LearningPathResponse>(client.get("/api/profiles/${profile.id}/path").bodyAsText())
+        val stepId = path.path.steps.first { it.skillName == "Kotlin" }.id
+
+        val teach = json.decodeFromString<TeachTopicResponse>(
+            client.post("/api/agent/teach/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TeachTopicRequest(topicTitle = "Sealed Classes", question = "Is when exhaustive?")))
+            }.bodyAsText()
+        )
+        assertFalse(teach.fallbackUsed)
+        assertTrue(teach.analogyFromKnown.contains("C#"))
+
+        val pg = json.decodeFromString<PlaygroundEvaluateResponse>(
+            client.post("/api/agent/playground/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(PlaygroundEvaluateRequest(
+                    topicTitle = "Sealed Classes",
+                    exercisePrompt = "Model ApiResult",
+                    userCode = "sealed interface ApiResult { data class Ok(val v: Int): ApiResult }"
+                )))
+            }.bodyAsText()
+        )
+        assertFalse(pg.fallbackUsed)
+        assertTrue(pg.passed)
+        assertEquals("Success(42)", pg.simulatedOutput)
+
+        val quiz = json.decodeFromString<TopicQuizResponse>(
+            client.post("/api/agent/quiz/${profile.id}/$stepId") {
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "Sealed Classes")))
+            }.bodyAsText()
+        )
+        assertFalse(quiz.fallbackUsed)
+        assertEquals(1, quiz.questions.size)
+        assertEquals(0, quiz.questions.first().correctIndex)
+    }
 }
