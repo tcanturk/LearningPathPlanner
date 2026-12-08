@@ -172,8 +172,8 @@ fun Application.configureRouting(
                 val req = runCatching { call.receive<TopicBreakdownRequest>() }.getOrDefault(TopicBreakdownRequest())
                 val coreTopics = service.coreTopicsFor(step.skillId)
                 val tutorResp = agentService.explainSkillTopics(profile, step, req.focusTopic, coreTopics)
-                val updatedPath = if (tutorResp.subTopics.isNotEmpty() && (!tutorResp.fallbackUsed || step.coreTopics.isEmpty())) {
-                    service.saveGeneratedSubTopics(profileId, stepId, tutorResp.subTopics)
+                val updatedPath = if (tutorResp.subTopics.isNotEmpty() && (!tutorResp.fallbackUsed || step.coreTopics.isEmpty() || req.parentTopicId != null)) {
+                    service.saveGeneratedSubTopics(profileId, stepId, tutorResp.subTopics, req.parentTopicId)
                 } else {
                     null
                 }

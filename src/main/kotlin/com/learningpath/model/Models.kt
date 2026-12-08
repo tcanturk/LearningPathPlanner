@@ -238,7 +238,8 @@ data class ExtractedProfileDraft(
 
 @Serializable
 data class TopicBreakdownRequest(
-    val focusTopic: String? = null
+    val focusTopic: String? = null,
+    val parentTopicId: String? = null
 )
 
 @Serializable
@@ -248,7 +249,8 @@ data class SubTopicLesson(
     val explanation: String,
     val example: String,
     val practiceTask: String,
-    val dependsOn: List<String> = emptyList()
+    val dependsOn: List<String> = emptyList(),
+    val children: List<SubTopicLesson> = emptyList()
 )
 
 @Serializable

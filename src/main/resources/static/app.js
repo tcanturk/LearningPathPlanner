@@ -8,7 +8,10 @@ const state = {
   draftTargetSkillIds: [],
   currentGaps: null,
   currentPathResponse: null,
-  selectedQuestKey: null,
+  subTreeTarget: null,
+  collapsedModules: new Set(),
+  expandedNodes: new Set(), // `${stepId}::${topicId}` expanded inline on same screen
+  contextTarget: null,
   showExcluded: false,
   llmEnabled: false,
   llmProvider: "deepseek",
@@ -48,54 +51,50 @@ function similarityBand(score) {
   return { cls: "low", label: "New Territory" };
 }
 
-/* ---------- Top Matrix AI Computation Bar ---------- */
-let matrixTimer = null;
-function randomMatrixStream() {
-  const glyphs = "01アイウエオカキクケコ∆ΣΩλ";
-  let out = "";
-  for (let i = 0; i < 42; i++) {
-    out += glyphs[Math.floor(Math.random() * glyphs.length)];
-    if (i % 6 === 5) out += " · ";
-  }
-  return out;
-}
-
+/* ---------- Floating AI Compute Popup & AI Notifications ---------- */
 async function withAiMachine(operationName, asyncFn) {
-  const bar = document.getElementById("aiMatrixBar");
-  const stream = document.getElementById("matrixStream");
-  const op = document.getElementById("matrixOp");
-  const badge = document.getElementById("matrixBadge");
+  const popup = document.getElementById("aiComputePopup");
+  const label = document.getElementById("aiOpLabel");
 
   if (state.llmEnabled) {
-    bar.classList.add("computing");
-    op.textContent = operationName;
-    badge.textContent = "COMPUTING";
-    clearInterval(matrixTimer);
-    matrixTimer = setInterval(() => {
-      stream.textContent = randomMatrixStream();
-    }, 90);
+    label.textContent = operationName;
+    popup.classList.remove("hidden");
   }
-
   try {
     return await asyncFn();
   } finally {
-    if (state.llmEnabled) {
-      clearInterval(matrixTimer);
-      bar.classList.remove("computing");
-      stream.textContent = `01 · ${state.llmProvider.toUpperCase()} (${state.llmModel}) · STANDBY`;
-      op.textContent = "Idle — AI Engine Ready";
-      badge.textContent = "ONLINE";
-    }
+    popup.classList.add("hidden");
   }
 }
 
-/* ---------- Unified Skill Pickers (Step 1: Known, Step 2: Targets) ---------- */
+function showAiNotification(title, message, isFallback = false) {
+  const area = document.getElementById("aiNotificationArea");
+  const card = document.createElement("div");
+  card.className = `ai-notify-card ${isFallback ? "fallback" : ""}`;
+  card.innerHTML = `
+    <div class="ai-notify-head">
+      <strong>${escapeHtml(title)}</strong>
+      <button class="btn-close" type="button">✕</button>
+    </div>
+    <div>${escapeHtml(message)}</div>
+  `;
+  card.querySelector(".btn-close").onclick = () => card.remove();
+  area.appendChild(card);
+  setTimeout(() => card.remove(), 7000);
+}
+
+/* ---------- Unified Skill Pickers & Autocomplete ---------- */
 function populateSkillPickers() {
   const categories = [...new Set(state.skills.map(s => s.category || "general"))].sort();
   const catOpts = `<option value="all">All Categories</option>` +
     categories.map(c => `<option value="${c}">${c}</option>`).join("");
   document.getElementById("skillCategoryFilter1").innerHTML = catOpts;
   document.getElementById("skillCategoryFilter2").innerHTML = catOpts;
+  document.getElementById("skillAutocompleteList").innerHTML = state.skills
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.category)}</option>`)
+    .join("");
   filterPicker(1);
   filterPicker(2);
 }
@@ -132,7 +131,7 @@ function renderDraftChips() {
         <button type="button" onclick="removeDraftTarget(${id})">×</button>
       </span>
     `;
-  }).join("") || `<span class="muted">Pick target stacks to master</span>`;
+  }).join("") || `<span class="muted">Pick target stacks</span>`;
 
   renderWizardConfirmation();
 }
@@ -146,7 +145,7 @@ function renderWizardConfirmation() {
     .filter(Boolean)
     .join(", ") || "None selected";
   box.innerHTML = `
-    <strong>Ready to Forge Quest Map?</strong>
+    <strong>Ready to Build Path?</strong>
     <p class="muted"><strong>Known:</strong> ${escapeHtml(known)}</p>
     <p class="muted"><strong>Targets:</strong> ${escapeHtml(targets)}</p>
   `;
@@ -155,7 +154,7 @@ function renderWizardConfirmation() {
 window.removeDraftCurrent = (idx) => { state.draftCurrentSkills.splice(idx, 1); renderDraftChips(); };
 window.removeDraftTarget = (id) => { state.draftTargetSkillIds = state.draftTargetSkillIds.filter(x => x !== id); renderDraftChips(); };
 
-/* ---------- 2-Step Wizard Control ---------- */
+/* ---------- 2-Step Onboarding Wizard ---------- */
 function setWizardStep(step) {
   state.wizardStep = step;
   const s1 = document.getElementById("wizardStep1");
@@ -167,21 +166,15 @@ function setWizardStep(step) {
   if (step === 1) {
     document.getElementById("wizardStepBadge").textContent = "STEP 1 OF 2";
     document.getElementById("wizardTitle").textContent = "Who Are You? — Known Skills";
-    document.getElementById("wizardSubtitle").textContent = "First, add what you already know (saved separately in your profile).";
-    s1.classList.remove("hidden");
-    s2.classList.add("hidden");
-    backBtn.classList.add("hidden");
-    nextBtn.classList.remove("hidden");
-    confirmBtn.classList.add("hidden");
+    document.getElementById("wizardSubtitle").textContent = "First, add what you already know.";
+    s1.classList.remove("hidden"); s2.classList.add("hidden");
+    backBtn.classList.add("hidden"); nextBtn.classList.remove("hidden"); confirmBtn.classList.add("hidden");
   } else {
     document.getElementById("wizardStepBadge").textContent = "STEP 2 OF 2";
-    document.getElementById("wizardTitle").textContent = "Where Are You Going? — Target Stacks";
-    document.getElementById("wizardSubtitle").textContent = "Pick your target stacks and confirm to forge your Quest Map.";
-    s1.classList.add("hidden");
-    s2.classList.remove("hidden");
-    backBtn.classList.remove("hidden");
-    nextBtn.classList.add("hidden");
-    confirmBtn.classList.remove("hidden");
+    document.getElementById("wizardTitle").textContent = "Where Are You Going? — Targets";
+    document.getElementById("wizardSubtitle").textContent = "Pick your target stacks and confirm to build your SkillPath.";
+    s1.classList.add("hidden"); s2.classList.remove("hidden");
+    backBtn.classList.remove("hidden"); nextBtn.classList.add("hidden"); confirmBtn.classList.remove("hidden");
     renderWizardConfirmation();
   }
 }
@@ -210,30 +203,67 @@ function openWizardModal(isNew) {
   setWizardStep(1);
 }
 
-/* ---------- Profile & Quest Map Loading ---------- */
+/* ---------- Profile & Auth Gate (1 User = 1 Profile) ---------- */
+function openAuthGate() {
+  const modal = document.getElementById("authGateModal");
+  const box = document.getElementById("existingUsersBox");
+  const list = document.getElementById("existingUsersList");
+
+  if (state.profiles.length > 0) {
+    box.classList.remove("hidden");
+    list.innerHTML = state.profiles.map(p => `
+      <button class="user-pick-btn" type="button" onclick="signInAs('${p.id}')">
+        <span>${escapeHtml(p.name)}</span>
+        <span class="muted">${escapeHtml(p.goal.title)}</span>
+      </button>
+    `).join("");
+  } else {
+    box.classList.add("hidden");
+  }
+  modal.classList.remove("hidden");
+}
+
+window.signInAs = async (profileId) => {
+  localStorage.setItem("skillpath_user_id", profileId);
+  document.getElementById("authGateModal").classList.add("hidden");
+  await selectProfile(profileId);
+};
+
+function signOut() {
+  localStorage.removeItem("skillpath_user_id");
+  state.activeProfileId = null;
+  state.currentGaps = null;
+  state.currentPathResponse = null;
+  state.expandedNodes.clear();
+  document.getElementById("profileMenuBtn").textContent = "User ▾";
+  document.getElementById("hudGoalTitle").textContent = "Goal: —";
+  document.getElementById("questTiers").innerHTML = "";
+  document.getElementById("questConnectors").innerHTML = "";
+  document.getElementById("bridgeStrip").classList.add("hidden");
+  openAuthGate();
+}
+
 async function loadProfiles(selectId = null) {
   state.profiles = await api("/api/profiles");
-  const select = document.getElementById("profileSelect");
   if (state.profiles.length === 0) {
-    select.innerHTML = `<option value="">(No heroes yet)</option>`;
     state.activeProfileId = null;
-    openWizardModal(true);
+    openAuthGate();
     return;
   }
-  select.innerHTML = state.profiles.map(p =>
-    `<option value="${p.id}">${escapeHtml(p.name)} — ${escapeHtml(p.goal.title)}</option>`
-  ).join("");
 
-  const targetId = selectId && state.profiles.some(p => p.id === selectId)
-    ? selectId
-    : state.profiles[0].id;
-  select.value = targetId;
-  await selectProfile(targetId);
+  const savedId = selectId || localStorage.getItem("skillpath_user_id");
+  if (savedId && state.profiles.some(p => p.id === savedId)) {
+    await window.signInAs(savedId);
+  } else {
+    openAuthGate();
+  }
 }
 
 async function selectProfile(profileId) {
   state.activeProfileId = profileId;
-  state.selectedQuestKey = null;
+  state.subTreeTarget = null;
+  const profile = state.profiles.find(p => p.id === profileId);
+  document.getElementById("profileMenuBtn").textContent = `${profile?.name || "User"} ▾`;
   await refreshGapsAndPath(false);
 }
 
@@ -247,16 +277,17 @@ async function refreshGapsAndPath(rebuild = false) {
   state.currentPathResponse = pathResp;
   renderHud(pathResp);
   renderBridges(gaps);
-  renderDuolingoQuestMap(pathResp, gaps);
+  renderCurrentView();
 }
 
-/* ---------- Topic DAG & Quest Progress ---------- */
+/* ---------- Topic DAG & Progress ---------- */
 function getUnitTopics(step) {
   if (step.coreTopics && step.coreTopics.length > 0) {
     return step.coreTopics.map((t, idx) => ({
       ...t,
       id: t.id || `t${idx + 1}`,
-      dependsOn: t.dependsOn || (idx === 0 ? [] : [`t${idx}`])
+      dependsOn: t.dependsOn || (idx === 0 ? [] : [`t${idx}`]),
+      children: t.children || []
     }));
   }
   return [{
@@ -265,7 +296,8 @@ function getUnitTopics(step) {
     explanation: step.milestoneNote || `Learn core concepts of ${step.skillName}.`,
     example: `// Hands-on ${step.skillName} starter`,
     practiceTask: `Build a small working example in ${step.skillName}.`,
-    dependsOn: []
+    dependsOn: [],
+    children: []
   }];
 }
 
@@ -289,10 +321,22 @@ function computeTopicDepths(topics) {
   return depthMap;
 }
 
-function computeTotalQuestProgress(steps) {
+function isTopicUnlocked(step, topic, siblingList) {
+  const steps = state.currentPathResponse?.path?.steps || [];
+  const stepDoneMap = new Map(steps.map(s => [s.skillName, s.status === "DONE" || s.status === "SKIPPED"]));
+  const prereqUnitsMet = (step.prerequisiteNames || []).every(p => stepDoneMap.get(p) === true);
+  if (!prereqUnitsMet) return false;
+  const completedSet = new Set(step.completedSubTopics || []);
+  return (topic.dependsOn || []).every(depId => {
+    const depTopic = siblingList.find(x => x.id === depId);
+    return depTopic && (step.status === "DONE" || completedSet.has(depTopic.title));
+  });
+}
+
+function computeProgressSummary(steps) {
   let total = 0;
   let done = 0;
-  let firstNextKey = null;
+  let firstNext = null;
   const stepDoneMap = new Map(steps.map(s => [s.skillName, s.status === "DONE" || s.status === "SKIPPED"]));
 
   for (const step of steps) {
@@ -303,48 +347,38 @@ function computeTotalQuestProgress(steps) {
     for (const topic of topics) {
       total++;
       const isDone = step.status === "DONE" || completedSet.has(topic.title);
-      if (isDone) {
-        done++;
-      } else if (!firstNextKey) {
+      if (isDone) done++;
+      else if (!firstNext) {
         const depsDone = (topic.dependsOn || []).every(depId => {
           const depTopic = topics.find(x => x.id === depId);
           return depTopic && (step.status === "DONE" || completedSet.has(depTopic.title));
         });
         if (prereqUnitsMet && depsDone) {
-          firstNextKey = `${step.id}::${topic.id}`;
+          firstNext = { stepId: step.id, topicId: topic.id };
         }
       }
     }
   }
   const percent = total === 0 ? 100 : Math.round((done * 100) / total);
-  return { total, done, xp: done * 25, percent, firstNextKey };
+  return { total, done, pts: done * 25, percent, firstNext };
 }
 
-/* ---------- HUD, Bridges & Map Rendering ---------- */
+/* ---------- HUD & Bridges ---------- */
 function renderHud(pathResp) {
-  const { path, progress } = pathResp;
-  const qProg = computeTotalQuestProgress(path.steps);
+  const { path } = pathResp;
+  const prog = computeProgressSummary(path.steps);
 
-  document.getElementById("hudGoalTitle").textContent = `Quest: ${path.goalTitle}`;
-  document.getElementById("hudXp").textContent = `${qProg.xp} XP · ${qProg.percent}%`;
-  document.getElementById("hudCounts").textContent = `${qProg.done} / ${qProg.total} Quests`;
-  document.getElementById("hudProgressFill").style.width = `${qProg.percent}%`;
+  document.getElementById("hudGoalTitle").textContent = `Goal: ${path.goalTitle}`;
+  document.getElementById("hudPts").textContent = `${prog.pts} PTS · ${prog.percent}%`;
+  document.getElementById("hudCounts").textContent = `${prog.done} / ${prog.total} Topics`;
+  document.getElementById("hudProgressFill").style.width = `${prog.percent}%`;
 
   const nextBtn = document.getElementById("nextQuestBtn");
-  if (qProg.firstNextKey) {
-    const [sid, tid] = qProg.firstNextKey.split("::");
+  if (prog.firstNext) {
     nextBtn.disabled = false;
-    nextBtn.onclick = () => openQuestMission(sid, tid);
+    nextBtn.onclick = () => openTopicDetail(prog.firstNext.stepId, prog.firstNext.topicId);
   } else {
     nextBtn.disabled = true;
-  }
-
-  const banner = document.getElementById("impactBanner");
-  if (progress.changeImpactNote) {
-    banner.textContent = progress.changeImpactNote;
-    banner.classList.remove("hidden");
-  } else {
-    banner.classList.add("hidden");
   }
 
   document.getElementById("changeLogList").innerHTML =
@@ -360,33 +394,43 @@ function renderBridges(gaps) {
     return;
   }
   strip.classList.remove("hidden");
-  strip.innerHTML = `
-    <div class="section-head">
-      <strong>🌉 Recommended Ecosystem Bridges (Missing from Current Map)</strong>
-      <span class="muted">Based on your existing stack → target transition</span>
+  strip.innerHTML = bridges.map(b => `
+    <div class="bridge-card" title="${escapeHtml(b.reason)}">
+      <strong>${escapeHtml(b.skillName)}</strong>
+      <span>replaces ${escapeHtml(b.replacesOrFrom)}</span>
+      <div><button class="btn btn-emerald btn-sm" onclick="addSuggestedGapSkill('${escapeHtml(b.skillName)}')">+ Add Module</button></div>
     </div>
-    <div class="bridge-items">
-      ${bridges.map(b => `
-        <div class="bridge-pill" title="${escapeHtml(b.reason)}">
-          <span><strong>${escapeHtml(b.skillName)}</strong> <span class="muted">(replaces ${escapeHtml(b.replacesOrFrom)})</span></span>
-          <button class="btn btn-primary btn-sm" onclick="addSuggestedGapSkill('${escapeHtml(b.skillName)}')">+ Add Quest</button>
-        </div>
-      `).join("")}
-    </div>
-  `;
+  `).join("");
 }
 
-function renderDuolingoQuestMap(pathResp, gaps) {
+/* ---------- View Switching: Main Map vs Sub-Topic Tree ---------- */
+function renderCurrentView() {
+  const mainView = document.getElementById("mainMapView");
+  const subView = document.getElementById("subTreeView");
+
+  if (state.subTreeTarget) {
+    mainView.classList.add("hidden");
+    subView.classList.remove("hidden");
+    renderSubTreeView();
+  } else {
+    subView.classList.add("hidden");
+    mainView.classList.remove("hidden");
+    renderMainMap();
+  }
+}
+
+function renderMainMap() {
   const container = document.getElementById("questTiers");
-  const steps = pathResp.path.steps;
+  const steps = state.currentPathResponse?.path?.steps || [];
+  const gaps = state.currentGaps;
 
   if (steps.length === 0) {
-    container.innerHTML = `<p class="muted">All target skills are already mastered! Edit your targets or add custom quests.</p>`;
+    container.innerHTML = `<p class="muted" style="text-align:center">No missing skills found! Edit targets or add a custom skill.</p>`;
     document.getElementById("questConnectors").innerHTML = "";
     return;
   }
 
-  const qProg = computeTotalQuestProgress(steps);
+  const prog = computeProgressSummary(steps);
   const stepDoneMap = new Map(steps.map(s => [s.skillName, s.status === "DONE" || s.status === "SKIPPED"]));
 
   container.innerHTML = steps.map((step, unitIdx) => {
@@ -407,10 +451,8 @@ function renderDuolingoQuestMap(pathResp, gaps) {
       ? topics.length
       : topics.filter(t => completedSet.has(t.title)).length;
 
-    const removeKey = step.skillId ? `id:${step.skillId}` : `custom:${step.skillName.toLowerCase()}`;
-
     const rowsHtml = [...rowsMap.keys()].sort((a, b) => a - b).map(depth => {
-      const rowNodes = rowsMap.get(depth).map(topic => {
+      const clusters = rowsMap.get(depth).map((topic, idxInRow) => {
         const key = `${step.id}::${topic.id}`;
         const isDone = step.status === "DONE" || completedSet.has(topic.title);
         const depsDone = (topic.dependsOn || []).every(depId => {
@@ -418,48 +460,96 @@ function renderDuolingoQuestMap(pathResp, gaps) {
           return depTopic && (step.status === "DONE" || completedSet.has(depTopic.title));
         });
         const isUnlocked = prereqUnitsMet && depsDone;
-        const isNext = key === qProg.firstNextKey;
+        const isNext = prog.firstNext && prog.firstNext.stepId === step.id && prog.firstNext.topicId === topic.id;
 
-        let orbStateCls = `sim-${band.cls}`;
+        let stateCls = `sim-${band.cls}`;
         let icon = topic.id.replace("t", "");
-        if (isDone) { orbStateCls = "is-done"; icon = "✓"; }
-        else if (isNext) { orbStateCls += " is-next"; icon = "▶"; }
-        else if (!isUnlocked) { orbStateCls = "is-locked"; icon = "🔒"; }
+        if (isDone) { stateCls = "is-done"; icon = "✓"; }
+        else if (isNext) { stateCls = "is-next"; icon = "▶"; }
+        else if (!isUnlocked) { stateCls = "is-locked"; icon = "🔒"; }
+        else if (idxInRow % 2 === 1) { icon = "&lt;/&gt;"; }
 
         const depIdsAttr = (topic.dependsOn || []).map(d => `${step.id}::${d}`).join(",");
 
+        // Expand sub-topics vertically BELOW the parent node (between tiers) with SVG connectors
+        const children = topic.children || [];
+        const isExpanded = children.length > 0 && state.expandedNodes.has(key);
+        const subCountHint = children.length > 0
+          ? `<div class="node-subcount">${isExpanded ? "▾" : "▸"} ${children.length} sub-nodes</div>`
+          : "";
+
+        let inlineSubHtml = "";
+        if (isExpanded) {
+          const chDepths = computeTopicDepths(children);
+          const chRows = new Map();
+          children.forEach(c => {
+            const cd = chDepths.get(c.id) || 0;
+            if (!chRows.has(cd)) chRows.set(cd, []);
+            chRows.get(cd).push(c);
+          });
+          inlineSubHtml = `
+            <div class="inline-subnodes">
+              ${[...chRows.keys()].sort((a, b) => a - b).map(cd => `
+                <div class="inline-subrow">
+                  ${chRows.get(cd).map((ch, cIdx) => {
+                    const chDone = step.status === "DONE" || completedSet.has(ch.title);
+                    const chUnlocked = isUnlocked && (ch.dependsOn || []).every(depId => {
+                      const dep = children.find(x => x.id === depId);
+                      return dep && (step.status === "DONE" || completedSet.has(dep.title));
+                    });
+                    let chCls = "";
+                    let chIcon = `${cIdx + 1}`;
+                    if (chDone) { chCls = "is-done"; chIcon = "✓"; }
+                    else if (!chUnlocked) { chCls = "is-locked"; chIcon = "🔒"; }
+                    else if (cd === 0) { chCls = "is-next"; chIcon = "▶"; }
+
+                    const subKey = `${key}::sub::${ch.id}`;
+                    const subDeps = (ch.dependsOn && ch.dependsOn.length > 0)
+                      ? ch.dependsOn.map(d => `${key}::sub::${d}`).join(",")
+                      : key; // root sub-nodes connect directly from parent node!
+
+                    return `
+                      <div class="subnode-anchor"
+                           data-node-key="${subKey}"
+                           data-deps="${subDeps}"
+                           onclick="openSubTopicDetail('${step.id}', '${topic.id}', '${ch.id}')">
+                        <div class="subnode-circle ${chCls}">${chIcon}</div>
+                        <div class="subnode-label">${escapeHtml(ch.id)} ${escapeHtml(ch.title)}</div>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+              `).join("")}
+            </div>
+          `;
+        }
+
         return `
-          <div class="quest-orb-wrap"
-               data-quest-key="${key}"
-               data-deps="${depIdsAttr}"
-               onclick="openQuestMission('${step.id}', '${topic.id}')">
-            <div class="quest-orb ${orbStateCls}">${icon}</div>
-            <div class="quest-orb-label">${escapeHtml(topic.title)}</div>
+          <div class="node-cluster" data-node-key="${key}" data-deps="${depIdsAttr}">
+            <div class="node-anchor"
+                 onclick="handleNodeClick('${step.id}', '${topic.id}')"
+                 oncontextmenu="openNodeContextMenu(event, '${step.id}', '${topic.id}')">
+              <div class="node-circle ${stateCls}">${icon}</div>
+              <div>
+                <div class="node-label">${topic.id.replace("t", "")}. ${escapeHtml(topic.title)}</div>
+                ${subCountHint}
+              </div>
+            </div>
+            ${inlineSubHtml}
           </div>
         `;
       }).join("");
-      return `<div class="dag-row">${rowNodes}</div>`;
+      return `<div class="dag-level-row">${clusters}</div>`;
     }).join("");
 
+    const isCollapsed = state.collapsedModules.has(step.id);
     return `
-      <section class="unit-section" data-step-id="${step.id}">
-        <div class="unit-banner sim-${band.cls} status-${step.status}">
-          <div>
-            <div class="unit-title-row">
-              <span class="badge">CHAPTER ${unitIdx + 1} · ${escapeHtml(step.category)}</span>
-              <h2>${escapeHtml(step.skillName)}</h2>
-              <span class="sim-pill ${band.cls}">${Math.round(step.similarityScore * 100)}% match</span>
-              <span class="muted">${unitDoneCount}/${topics.length} quests</span>
-            </div>
-            <p class="muted">${step.prerequisiteNames?.length ? `After: ${step.prerequisiteNames.join(" → ")} · ` : ""}${escapeHtml(step.milestoneNote)}</p>
-          </div>
-          <div class="unit-actions">
-            <button class="btn btn-primary btn-sm" onclick="setStepStatus('${step.id}', 'DONE')">Complete Chapter</button>
-            <button class="btn btn-ghost btn-sm" onclick="setStepStatus('${step.id}', 'SKIPPED')">Skip</button>
-            <button class="btn btn-ghost btn-sm" onclick="excludeGap('${removeKey}')">Remove</button>
-          </div>
-        </div>
-        <div class="unit-dag">${rowsHtml}</div>
+      <section class="unit-block">
+        <button class="module-pill-btn sim-${band.cls}" type="button" onclick="toggleModuleFold('${step.id}')">
+          <span>${isCollapsed ? "▸" : "▾"}</span>
+          <span>MODULE ${unitIdx + 1} · ${escapeHtml(step.skillName)} · ${Math.round(step.similarityScore * 100)}% match · ${unitDoneCount}/${topics.length} topics</span>
+        </button>
+        <div class="dag-levels ${isCollapsed ? "hidden" : ""}">${rowsHtml}</div>
       </section>
     `;
   }).join("");
@@ -478,211 +568,371 @@ function renderDuolingoQuestMap(pathResp, gaps) {
     exBar.classList.add("hidden");
   }
 
-  requestAnimationFrame(drawQuestConnectors);
+  requestAnimationFrame(() => drawDagConnectors("questCanvas", "questConnectors"));
 }
 
-function drawQuestConnectors() {
-  const svg = document.getElementById("questConnectors");
-  const canvas = document.getElementById("questCanvas");
-  if (!svg || !canvas) return;
-  const rect = canvas.getBoundingClientRect();
+window.toggleModuleFold = (stepId) => {
+  if (state.collapsedModules.has(stepId)) state.collapsedModules.delete(stepId);
+  else state.collapsedModules.add(stepId);
+  renderCurrentView();
+};
+
+window.handleNodeClick = (stepId, topicId) => {
+  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+  const topic = step ? getUnitTopics(step).find(t => t.id === topicId) : null;
+  if (topic && topic.children && topic.children.length > 0) {
+    const key = `${stepId}::${topicId}`;
+    if (state.expandedNodes.has(key)) state.expandedNodes.delete(key);
+    else state.expandedNodes.add(key);
+    renderCurrentView();
+  } else {
+    openTopicDetail(stepId, topicId);
+  }
+};
+
+window.openNodeContextMenu = (event, stepId, topicId) => {
+  event.preventDefault();
+  state.contextTarget = { stepId, topicId };
+  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+  const topics = step ? getUnitTopics(step) : [];
+  const topic = topics.find(t => t.id === topicId);
+  const unlocked = step && topic ? isTopicUnlocked(step, topic, topics) : false;
+  const toggleBtn = document.getElementById("ctxToggleDoneBtn");
+  toggleBtn.disabled = !unlocked;
+  toggleBtn.textContent = unlocked ? "✓ Durumu Değiştir" : "🔒 Kilitli (Önkoşul Gerekli)";
+
+  const menu = document.getElementById("nodeContextMenu");
+  menu.style.left = `${Math.min(event.clientX, window.innerWidth - 220)}px`;
+  menu.style.top = `${Math.min(event.clientY, window.innerHeight - 150)}px`;
+  menu.classList.remove("hidden");
+};
+
+window.openSubTree = (stepId, topicId) => {
+  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+  const topic = step ? getUnitTopics(step).find(t => t.id === topicId) : null;
+  if (!topic || !topic.children || topic.children.length === 0) {
+    return openTopicDetail(stepId, topicId);
+  }
+  state.subTreeTarget = { stepId, topicId };
+  renderCurrentView();
+};
+
+function renderSubTreeView() {
+  const { stepId, topicId } = state.subTreeTarget;
+  const steps = state.currentPathResponse?.path?.steps || [];
+  const stepIndex = steps.findIndex(s => s.id === stepId);
+  const step = steps[stepIndex];
+  if (!step) { state.subTreeTarget = null; return renderCurrentView(); }
+
+  const parentTopic = getUnitTopics(step).find(t => t.id === topicId);
+  const children = parentTopic?.children || [];
+  const completedSet = new Set(step.completedSubTopics || []);
+  const doneCount = children.filter(c => completedSet.has(c.title)).length;
+
+  document.getElementById("subTreeBreadcrumb").textContent =
+    `MODULE ${stepIndex + 1}: ${step.skillName}  /  ${parentTopic.title}  /  Sub-Topic Tree (${children.length} Topics)`;
+  document.getElementById("subTreeBanner").textContent =
+    `SUB-TREE · ${parentTopic.title} · ${Math.round(step.similarityScore * 100)}% match · ${doneCount}/${children.length} sub-topics`;
+
+  const depths = computeTopicDepths(children);
+  const rowsMap = new Map();
+  children.forEach(c => {
+    const d = depths.get(c.id) || 0;
+    if (!rowsMap.has(d)) rowsMap.set(d, []);
+    rowsMap.get(d).push(c);
+  });
+
+  const dagEl = document.getElementById("subTreeDag");
+  dagEl.innerHTML = [...rowsMap.keys()].sort((a, b) => a - b).map(depth => {
+    const row = rowsMap.get(depth).map((sub, idx) => {
+      const isDone = completedSet.has(sub.title);
+      const depsDone = (sub.dependsOn || []).every(depId => {
+        const dep = children.find(x => x.id === depId);
+        return dep && completedSet.has(dep.title);
+      });
+      let cls = "sim-high";
+      let icon = "&lt;/&gt;";
+      if (isDone) { cls = "is-done"; icon = "✓"; }
+      else if (depsDone && idx === 0) { cls = "is-next"; icon = "▶"; }
+      else if (!depsDone) { cls = "is-locked"; icon = "🔒"; }
+
+      const key = `${step.id}::sub::${sub.id}`;
+      const depsAttr = (sub.dependsOn || []).map(d => `${step.id}::sub::${d}`).join(",");
+
+      return `
+        <div class="node-cluster" data-node-key="${key}" data-deps="${depsAttr}">
+          <div class="node-anchor" onclick="openSubTopicDetail('${step.id}', '${topicId}', '${sub.id}')">
+            <div class="node-circle ${cls}">${icon}</div>
+            <div class="node-label">${escapeHtml(sub.id)} ${escapeHtml(sub.title)}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+    return `<div class="dag-level-row">${row}</div>`;
+  }).join("");
+
+  requestAnimationFrame(() => drawDagConnectors("subTreeView", "subTreeConnectors"));
+}
+
+function drawDagConnectors(containerId, svgId) {
+  const container = document.getElementById(containerId);
+  const svg = document.getElementById(svgId);
+  if (!container || !svg) return;
+  const parentCard = svg.parentElement;
+  const rect = parentCard.getBoundingClientRect();
   svg.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
 
-  const orbsByKey = new Map();
-  canvas.querySelectorAll(".quest-orb-wrap").forEach(wrap => {
-    const key = wrap.getAttribute("data-quest-key");
-    const orb = wrap.querySelector(".quest-orb");
-    if (key && orb) orbsByKey.set(key, orb);
+  const circlesByKey = new Map();
+  parentCard.querySelectorAll("[data-node-key]").forEach(el => {
+    const key = el.getAttribute("data-node-key");
+    const circle = el.querySelector(":scope > .node-anchor > .node-circle, :scope > .subnode-circle");
+    if (key && circle) circlesByKey.set(key, circle);
   });
 
   const paths = [];
-  canvas.querySelectorAll(".quest-orb-wrap").forEach(wrap => {
-    const childKey = wrap.getAttribute("data-quest-key");
-    const depsAttr = wrap.getAttribute("data-deps") || "";
-    const childOrb = orbsByKey.get(childKey);
-    if (!childOrb || !depsAttr) return;
+  parentCard.querySelectorAll("[data-node-key]").forEach(el => {
+    const childKey = el.getAttribute("data-node-key");
+    const depsAttr = el.getAttribute("data-deps") || "";
+    const childEl = circlesByKey.get(childKey);
+    if (!childEl || !depsAttr) return;
 
-    depsAttr.split(",").filter(Boolean).forEach(parentKey => {
-      const parentOrb = orbsByKey.get(parentKey);
-      if (!parentOrb) return;
-      const pRect = parentOrb.getBoundingClientRect();
-      const cRect = childOrb.getBoundingClientRect();
+    depsAttr.split(",").filter(Boolean).forEach(pKey => {
+      // If parent node is expanded with inline sub-nodes and child is a next-tier main node,
+      // connect from the bottom-most sub-node(s) of that parent so sub-nodes sit cleanly between the 2 nodes!
+      let parentEls = [];
+      if (!childKey.includes("::sub::") && state.expandedNodes.has(pKey)) {
+        const subLeaves = [...parentCard.querySelectorAll(`[data-node-key^="${pKey}::sub::"]`)]
+          .map(subEl => circlesByKey.get(subEl.getAttribute("data-node-key")))
+          .filter(Boolean);
+        if (subLeaves.length > 0) {
+          const maxBottom = Math.max(...subLeaves.map(c => c.getBoundingClientRect().bottom));
+          parentEls = subLeaves.filter(c => Math.abs(c.getBoundingClientRect().bottom - maxBottom) < 25);
+        }
+      }
+      if (parentEls.length === 0) {
+        const directParent = circlesByKey.get(pKey);
+        if (directParent) parentEls = [directParent];
+      }
 
-      const x1 = pRect.left - rect.left + pRect.width / 2;
-      const y1 = pRect.bottom - rect.top;
-      const x2 = cRect.left - rect.left + cRect.width / 2;
-      const y2 = cRect.top - rect.top;
-      const midY = (y1 + y2) / 2;
+      parentEls.forEach(parentEl => {
+        const pRect = parentEl.getBoundingClientRect();
+        const cRect = childEl.getBoundingClientRect();
 
-      const isDone = parentOrb.classList.contains("is-done");
-      const stroke = isDone ? "var(--status-done)" : "var(--border)";
-      const dash = isDone ? "" : `stroke-dasharray="5 4"`;
+        const x1 = pRect.left - rect.left + pRect.width / 2;
+        const y1 = pRect.bottom - rect.top;
+        const x2 = cRect.left - rect.left + cRect.width / 2;
+        const y2 = cRect.top - rect.top;
+        const midY = (y1 + y2) / 2;
 
-      paths.push(`<path d="M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}"
-        fill="none" stroke="${stroke}" stroke-width="3" ${dash} />`);
+        const isDone = parentEl.classList.contains("is-done");
+        const stroke = isDone ? "#14b87a" : "#3b4a66";
+        paths.push(`<path d="M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}"
+          fill="none" stroke="${stroke}" stroke-width="2.5" />`);
+      });
     });
   });
   svg.innerHTML = paths.join("");
 }
 
-/* ---------- Centered Single-Quest Mission Modal (Zero Right Sidebar) ---------- */
-window.openQuestMission = (stepId, topicId) => {
-  state.selectedQuestKey = `${stepId}::${topicId}`;
+/* ---------- Centered Topic Detail Modal (matches roadmap_detail.jpeg) ---------- */
+window.openTopicDetail = (stepId, topicId) => {
   const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
   if (!step) return;
-
   const topics = getUnitTopics(step);
   const topic = topics.find(t => t.id === topicId) || topics[0];
+  renderTopicModal(step, topic, topics, null);
+};
+
+window.openSubTopicDetail = (stepId, parentTopicId, subId) => {
+  const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+  if (!step) return;
+  const parent = getUnitTopics(step).find(t => t.id === parentTopicId);
+  const sub = parent?.children?.find(c => c.id === subId);
+  if (!sub) return;
+  renderTopicModal(step, sub, parent.children, parentTopicId);
+};
+
+function renderTopicModal(step, topic, siblingList, parentTopicId) {
   const completedSet = new Set(step.completedSubTopics || []);
   const isDone = step.status === "DONE" || completedSet.has(topic.title);
+  const parentTopics = getUnitTopics(step);
+  const parentTopic = parentTopicId ? parentTopics.find(t => t.id === parentTopicId) : null;
+  const unlocked = parentTopic
+    ? isTopicUnlocked(step, parentTopic, parentTopics) && isTopicUnlocked(step, topic, siblingList)
+    : isTopicUnlocked(step, topic, siblingList);
+  const band = similarityBand(step.similarityScore);
 
   document.getElementById("missionBadge").textContent = `${step.skillName} · ${topic.id.toUpperCase()}`;
   document.getElementById("missionCategory").textContent = step.category;
   document.getElementById("missionTitle").textContent = topic.title;
-
-  const band = similarityBand(step.similarityScore);
-  document.getElementById("missionSimilarity").innerHTML = `
-    <strong>Readiness: ${Math.round(step.similarityScore * 100)}% (${band.label})</strong>
-    <span class="muted">${escapeHtml(step.similarityReason)}</span>
-  `;
+  document.getElementById("missionMatchPill").textContent = `${Math.round(step.similarityScore * 100)}% ${band.label}`;
+  document.getElementById("missionReason").textContent = step.similarityReason;
 
   const depTitles = (topic.dependsOn || [])
-    .map(d => topics.find(x => x.id === d)?.title)
+    .map(d => siblingList.find(x => x.id === d)?.title)
     .filter(Boolean);
-  document.getElementById("missionPrereqs").innerHTML = depTitles.length
-    ? `Unlocks after: ${depTitles.map(t => `<span class="badge badge-muted">${escapeHtml(t)}</span>`).join(" + ")}`
-    : `Entry Quest for ${escapeHtml(step.skillName)}`;
+  document.getElementById("missionPrereqs").textContent = depTitles.length
+    ? `Prerequisite: ${depTitles.join(", ")}`
+    : `Entry Topic for ${step.skillName}`;
 
-  document.getElementById("missionLesson").innerHTML = `
-    <p>${escapeHtml(topic.explanation)}</p>
-    <pre><code>${escapeHtml(topic.example)}</code></pre>
-    <p class="muted"><strong>Mission:</strong> ${escapeHtml(topic.practiceTask)}</p>
-  `;
+  document.getElementById("missionExplanation").textContent = topic.explanation;
+  document.getElementById("missionCode").textContent = topic.example;
+  document.getElementById("missionExercise").textContent = topic.practiceTask;
 
-  const aiOut = document.getElementById("missionAiOutput");
-  aiOut.classList.add("hidden");
-  aiOut.innerHTML = "";
-  document.getElementById("missionAiTutorBtn").onclick = () => runAiTutor(step.id, topic.title);
+  let completeBtn;
+  if (isDone) {
+    completeBtn = `<button class="btn btn-ghost" onclick="toggleTopicDone('${step.id}', '${escapeHtml(topic.title)}', false)">Mark Incomplete</button>`;
+  } else if (!unlocked) {
+    completeBtn = `<button class="btn btn-ghost" disabled title="Complete prerequisites first">🔒 Locked — Complete Prerequisite First</button>`;
+  } else {
+    completeBtn = `<button class="btn btn-emerald" onclick="toggleTopicDone('${step.id}', '${escapeHtml(topic.title)}', true)">Mark as Completed (+25 PTS) ✓</button>`;
+  }
 
-  document.getElementById("missionFooter").innerHTML = isDone
-    ? `<button class="btn btn-ghost" onclick="toggleQuestDone('${step.id}', '${topic.id}', false)">Mark Incomplete</button>`
-    : `<button class="btn btn-primary" onclick="toggleQuestDone('${step.id}', '${topic.id}', true)">Complete Quest (+25 XP) ✓</button>`;
+  const aiBtn = state.llmEnabled && !parentTopicId
+    ? `<button class="btn btn-violet" onclick="generateSubTree('${step.id}', '${topic.id}', '${escapeHtml(topic.title)}')">✨ Generate Sub-Topics with AI</button>`
+    : "";
 
+  document.getElementById("missionFooter").innerHTML = completeBtn + aiBtn;
   document.getElementById("questMissionModal").classList.remove("hidden");
-};
+}
 
-window.toggleQuestDone = async (stepId, topicId, markDone) => {
+window.toggleTopicDone = async (stepId, topicTitle, markDone) => {
   const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
   if (!step) return;
   const topics = getUnitTopics(step);
-  const topic = topics.find(t => t.id === topicId);
-  if (!topic) return;
-
   const set = new Set(step.completedSubTopics || []);
-  if (markDone) set.add(topic.title); else set.delete(topic.title);
-  const allDone = topics.length > 0 && set.size === topics.length;
-  const nextStatus = allDone ? "DONE" : (set.size > 0 ? "IN_PROGRESS" : "PENDING");
-  await window.setStepStatus(stepId, nextStatus, Array.from(set));
-  document.getElementById("questMissionModal").classList.add("hidden");
-};
+  if (markDone) set.add(topicTitle); else set.delete(topicTitle);
+  const topLevelDone = topics.filter(t => set.has(t.title)).length;
+  const nextStatus = topLevelDone === topics.length ? "DONE" : (set.size > 0 ? "IN_PROGRESS" : "PENDING");
 
-window.setStepStatus = async (stepId, status, completedSubTopics = null) => {
-  if (!state.activeProfileId) return;
-  const body = { status };
-  if (completedSubTopics !== null) body.completedSubTopics = completedSubTopics;
   const updated = await api(`/api/profiles/${state.activeProfileId}/path/steps/${stepId}`, {
     method: "PATCH",
-    body: JSON.stringify(body)
+    body: JSON.stringify({ status: nextStatus, completedSubTopics: Array.from(set) })
   });
   state.currentPathResponse = updated;
+  document.getElementById("questMissionModal").classList.add("hidden");
   renderHud(updated);
-  renderDuolingoQuestMap(updated, state.currentGaps);
-  showToast(`Progress saved (+XP)`);
+  renderCurrentView();
+  showToast(markDone ? "Completed (+25 PTS)" : "Progress updated");
 };
 
-window.excludeGap = async (key) => {
-  if (!state.activeProfileId) return;
-  await api(`/api/profiles/${state.activeProfileId}/gaps/adjust`, {
-    method: "POST",
-    body: JSON.stringify({ removeSkillKeys: [key] })
-  });
-  await refreshGapsAndPath(true);
-  showToast("Chapter removed from Quest Map");
+window.generateSubTree = async (stepId, topicId, topicTitle) => {
+  document.getElementById("questMissionModal").classList.add("hidden");
+  try {
+    const resp = await withAiMachine(`GENERATING SUB-TREE FOR "${topicTitle.toUpperCase()}"...`, () =>
+      api(`/api/agent/tutor/${state.activeProfileId}/${stepId}`, {
+        method: "POST",
+        body: JSON.stringify({ focusTopic: topicTitle, parentTopicId: topicId })
+      })
+    );
+    if (resp.updatedPath) {
+      state.currentPathResponse = resp.updatedPath;
+      state.expandedNodes.add(`${stepId}::${topicId}`);
+      renderHud(resp.updatedPath);
+      renderCurrentView();
+      showAiNotification(
+        `✨ AI Sub-Topics (${resp.source})`,
+        resp.summary || `Generated ${resp.subTopics.length} sub-topics for ${topicTitle}.`,
+        resp.fallbackUsed
+      );
+    }
+  } catch (err) {
+    showToast(err.message);
+  }
 };
 
 window.restoreGap = async (key) => {
-  if (!state.activeProfileId) return;
   await api(`/api/profiles/${state.activeProfileId}/gaps/adjust`, {
     method: "POST",
     body: JSON.stringify({ restoreSkillKeys: [key] })
   });
   await refreshGapsAndPath(true);
-  showToast("Chapter restored");
+  showToast("Restored to path");
 };
 
 window.addSuggestedGapSkill = async (skillName) => {
-  if (!state.activeProfileId) return;
   await api(`/api/profiles/${state.activeProfileId}/gaps/adjust`, {
     method: "POST",
     body: JSON.stringify({ addSkills: [skillName] })
   });
   await refreshGapsAndPath(true);
-  showToast(`Added '${skillName}' to Quest Map`);
+  showToast(`Added '${skillName}' to Learning Path`);
 };
-
-async function runAiTutor(stepId, focusTopic) {
-  const out = document.getElementById("missionAiOutput");
-  out.classList.remove("hidden");
-  out.innerHTML = `<p class="muted">AI Tutor preparing deep-dive...</p>`;
-  try {
-    const resp = await withAiMachine(`AI TUTOR · GENERATING TRACKED SUB-TASKS FOR "${focusTopic.toUpperCase()}"`, () =>
-      api(`/api/agent/tutor/${state.activeProfileId}/${stepId}`, {
-        method: "POST",
-        body: JSON.stringify({ focusTopic })
-      })
-    );
-    if (resp.updatedPath) {
-      state.currentPathResponse = resp.updatedPath;
-      renderHud(resp.updatedPath);
-      renderDuolingoQuestMap(resp.updatedPath, state.currentGaps);
-      showToast(`Saved ${resp.subTopics.length} sub-tasks as Quest Nodes on the map!`);
-    }
-    out.innerHTML = `
-      <div class="section-head" style="display:flex;justify-content:space-between;align-items:center">
-        <strong>${escapeHtml(resp.source)} (${escapeHtml(resp.model)})</strong>
-        <span class="badge">${resp.fallbackUsed ? "Fallback" : "Live AI"}</span>
-      </div>
-      <p>${escapeHtml(resp.summary)}</p>
-      ${resp.subTopics.map(st => `
-        <div class="lesson-box" style="margin-top:0.5rem">
-          <strong>${escapeHtml(st.title)}</strong>
-          <p>${escapeHtml(st.explanation)}</p>
-          <pre><code>${escapeHtml(st.example)}</code></pre>
-          <p class="muted"><strong>Practice:</strong> ${escapeHtml(st.practiceTask)}</p>
-        </div>
-      `).join("")}
-    `;
-  } catch (err) {
-    out.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
-  }
-}
 
 /* ---------- Events ---------- */
 function bindEvents() {
-  window.addEventListener("resize", drawQuestConnectors);
+  window.addEventListener("resize", () => {
+    if (state.subTreeTarget) drawDagConnectors("subTreeView", "subTreeConnectors");
+    else drawDagConnectors("questCanvas", "questConnectors");
+  });
+
+  // Close dropdowns & context menu on outside click
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#profileMenuWrap")) document.getElementById("profileMenu").classList.add("hidden");
+    if (!e.target.closest("#toolsMenuWrap")) document.getElementById("toolsMenu").classList.add("hidden");
+    if (!e.target.closest("#nodeContextMenu")) document.getElementById("nodeContextMenu").classList.add("hidden");
+  });
+
+  document.getElementById("profileMenuBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.getElementById("profileMenu").classList.toggle("hidden");
+  });
+  document.getElementById("toolsMenuBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.getElementById("toolsMenu").classList.toggle("hidden");
+  });
+
+  document.getElementById("ctxAiLearnBtn").addEventListener("click", () => {
+    document.getElementById("nodeContextMenu").classList.add("hidden");
+    if (!state.contextTarget) return;
+    const { stepId, topicId } = state.contextTarget;
+    const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+    const topic = step ? getUnitTopics(step).find(t => t.id === topicId) : null;
+    if (topic) generateSubTree(stepId, topicId, topic.title);
+  });
+  document.getElementById("ctxOpenDetailBtn").addEventListener("click", () => {
+    document.getElementById("nodeContextMenu").classList.add("hidden");
+    if (state.contextTarget) openTopicDetail(state.contextTarget.stepId, state.contextTarget.topicId);
+  });
+  document.getElementById("ctxToggleDoneBtn").addEventListener("click", () => {
+    document.getElementById("nodeContextMenu").classList.add("hidden");
+    if (!state.contextTarget) return;
+    const { stepId, topicId } = state.contextTarget;
+    const step = state.currentPathResponse?.path?.steps?.find(s => s.id === stepId);
+    const topic = step ? getUnitTopics(step).find(t => t.id === topicId) : null;
+    if (!topic) return;
+    const isDone = (step.completedSubTopics || []).includes(topic.title);
+    toggleTopicDone(stepId, topic.title, !isDone);
+  });
+
+  document.getElementById("backToPathBtn").addEventListener("click", () => {
+    state.subTreeTarget = null;
+    renderCurrentView();
+  });
+
   document.getElementById("skillSearchInput1").addEventListener("input", () => filterPicker(1));
   document.getElementById("skillCategoryFilter1").addEventListener("change", () => filterPicker(1));
   document.getElementById("skillSearchInput2").addEventListener("input", () => filterPicker(2));
   document.getElementById("skillCategoryFilter2").addEventListener("change", () => filterPicker(2));
 
-  document.getElementById("profileSelect").addEventListener("change", (e) => {
-    if (e.target.value) selectProfile(e.target.value);
+  document.getElementById("createAccountBtn").addEventListener("click", () => {
+    document.getElementById("authGateModal").classList.add("hidden");
+    openWizardModal(true);
   });
 
-  document.getElementById("newProfileBtn").addEventListener("click", () => openWizardModal(true));
-  document.getElementById("editProfileBtn").addEventListener("click", () => openWizardModal(false));
+  document.getElementById("editProfileBtn").addEventListener("click", () => {
+    document.getElementById("profileMenu").classList.add("hidden");
+    openWizardModal(false);
+  });
+
+  document.getElementById("signOutBtn").addEventListener("click", () => {
+    document.getElementById("profileMenu").classList.add("hidden");
+    signOut();
+  });
+
   document.getElementById("closeWizardBtn").addEventListener("click", () => {
     document.getElementById("wizardModal").classList.add("hidden");
+    if (!state.activeProfileId) openAuthGate();
   });
   document.getElementById("closeMissionBtn").addEventListener("click", () => {
     document.getElementById("questMissionModal").classList.add("hidden");
@@ -717,19 +967,18 @@ function bindEvents() {
     const dotnet = pick(".NET");
     const kotlin = pick("Kotlin");
     const pg = pick("PostgreSQL");
-    const docker = pick("Docker");
 
     document.getElementById("learnerName").value = "Deniz";
-    document.getElementById("goalType").value = "STACK";
-    document.getElementById("goalTitle").value = "C#/.NET Developer Moving to Kotlin & Cloud";
+    document.getElementById("goalType").value = "ROLE";
+    document.getElementById("goalTitle").value = "Kotlin Backend Engineer";
     document.getElementById("experienceSummary").value = "3 years building APIs in C# and .NET.";
     state.draftCurrentSkills = [
       ...(csharp ? [{ skillId: csharp.id, name: csharp.name, level: "ADVANCED", yearsExperience: 3 }] : []),
       ...(dotnet ? [{ skillId: dotnet.id, name: dotnet.name, level: "INTERMEDIATE", yearsExperience: 3 }] : [])
     ];
-    state.draftTargetSkillIds = [kotlin, pg, docker].filter(Boolean).map(s => s.id);
+    state.draftTargetSkillIds = [kotlin, pg].filter(Boolean).map(s => s.id);
     renderDraftChips();
-    showToast("Sample Hero loaded — click Next to confirm targets");
+    showToast("Sample Hero loaded");
   });
 
   document.getElementById("wizardConfirmBtn").addEventListener("click", async () => {
@@ -738,7 +987,7 @@ function bindEvents() {
       experienceSummary: document.getElementById("experienceSummary").value,
       currentSkills: state.draftCurrentSkills,
       goal: {
-        title: document.getElementById("goalTitle").value || "Target Quest",
+        title: document.getElementById("goalTitle").value || "Target Stack",
         type: document.getElementById("goalType").value,
         targetSkillIds: state.draftTargetSkillIds
       }
@@ -750,11 +999,23 @@ function bindEvents() {
     document.getElementById("wizardModal").classList.add("hidden");
     await loadProfiles(saved.id);
     await refreshGapsAndPath(true);
-    showToast("Quest Map forged! Saved to data/users/" + saved.id + ".json");
+    showToast("Learning Path built!");
+    if (state.llmEnabled) {
+      await runGapInsightsPopup();
+    }
+  });
+
+  document.getElementById("openAddSkillBtn").addEventListener("click", () => {
+    document.getElementById("toolsMenu").classList.add("hidden");
+    document.getElementById("addSkillModal").classList.remove("hidden");
+    document.getElementById("customQuestInput").focus();
+  });
+  document.getElementById("closeAddSkillBtn").addEventListener("click", () => {
+    document.getElementById("addSkillModal").classList.add("hidden");
   });
 
   document.getElementById("addCustomQuestBtn").addEventListener("click", async () => {
-    if (!state.activeProfileId) return showToast("Create a hero first");
+    if (!state.activeProfileId) return showToast("Create a profile first");
     const input = document.getElementById("customQuestInput");
     const val = input.value.trim();
     if (!val) return;
@@ -763,13 +1024,21 @@ function bindEvents() {
       body: JSON.stringify({ addSkills: [val] })
     });
     input.value = "";
+    document.getElementById("addSkillModal").classList.add("hidden");
     await refreshGapsAndPath(true);
-    showToast(`Added Quest: ${val}`);
+    showToast(`Added: ${val}`);
+  });
+
+  document.getElementById("closeGapInsightsBtn").addEventListener("click", () => {
+    document.getElementById("gapInsightsModal").classList.add("hidden");
+  });
+  document.getElementById("gapInsightsDoneBtn").addEventListener("click", () => {
+    document.getElementById("gapInsightsModal").classList.add("hidden");
   });
 
   document.getElementById("toggleExcludedBtn").addEventListener("click", () => {
     state.showExcluded = !state.showExcluded;
-    renderDuolingoQuestMap(state.currentPathResponse, state.currentGaps);
+    renderCurrentView();
   });
 
   document.getElementById("openReplanBtn").addEventListener("click", () => {
@@ -779,7 +1048,6 @@ function bindEvents() {
     document.getElementById("replanModal").classList.add("hidden");
   });
   document.getElementById("confirmReplanBtn").addEventListener("click", async () => {
-    if (!state.activeProfileId) return;
     const newTitle = document.getElementById("replanGoalInput").value.trim();
     const profile = state.profiles.find(p => p.id === state.activeProfileId);
     await api(`/api/profiles/${state.activeProfileId}/path/replan`, {
@@ -796,13 +1064,12 @@ function bindEvents() {
     document.getElementById("replanGoalInput").value = "";
     document.getElementById("replanModal").classList.add("hidden");
     await loadProfiles(state.activeProfileId);
-    showToast("Quest Map replanned");
+    showToast("Learning Path replanned");
   });
   document.getElementById("rebuildPathBtn").addEventListener("click", async () => {
-    if (!state.activeProfileId) return;
     document.getElementById("replanModal").classList.add("hidden");
     await refreshGapsAndPath(true);
-    showToast("Quest Map rebuilt");
+    showToast("Path rebuilt");
   });
 
   document.getElementById("themeToggleBtn").addEventListener("click", () => {
@@ -810,14 +1077,13 @@ function bindEvents() {
     html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
   });
 
-  /* ---------- LLM Actions with Top Matrix Bar ---------- */
+  /* ---------- LLM Controls ---------- */
   document.getElementById("extractSkillsBtn").addEventListener("click", async () => {
     const fileInput = document.getElementById("cvFileInput");
     const cvText = document.getElementById("cvTextInput").value.trim();
     const websiteUrl = document.getElementById("websiteUrlInput").value.trim() || null;
-
     try {
-      const draft = await withAiMachine("SKILL DETECTION · EXTRACTING PROFILE FROM CV / URL", async () => {
+      const draft = await withAiMachine("EXTRACTING SKILLS FROM CV / PORTFOLIO...", async () => {
         if (fileInput.files && fileInput.files.length > 0) {
           const formData = new FormData();
           formData.append("file", fileInput.files[0]);
@@ -832,57 +1098,42 @@ function bindEvents() {
             body: JSON.stringify({ cvText, websiteUrl })
           });
         }
-        throw new Error("Upload a .pdf/.md/.txt file, paste text, or enter a URL");
+        throw new Error("Upload a file, paste text, or enter a URL");
       });
-
-      if (draft.experienceSummary) {
-        document.getElementById("experienceSummary").value = draft.experienceSummary;
-      }
+      if (draft.experienceSummary) document.getElementById("experienceSummary").value = draft.experienceSummary;
       draft.skills.forEach(s => {
         if (!state.draftCurrentSkills.some(x => x.name.toLowerCase() === s.name.toLowerCase())) {
           state.draftCurrentSkills.push(s);
         }
       });
       renderDraftChips();
-      showToast(`Extracted ${draft.skills.length} skill(s) via ${draft.source}`);
+      showAiNotification(
+        `✨ CV Extraction (${draft.source})`,
+        `Detected ${draft.skills.length} skill(s): ${draft.skills.map(s => s.name).join(", ")}`,
+        draft.fallbackUsed
+      );
     } catch (err) {
-      showToast(err.message);
+      showAiNotification("AI Extraction Error", err.message, true);
     }
   });
 
   document.getElementById("aiGapInsightsBtn").addEventListener("click", async () => {
-    if (!state.activeProfileId) return showToast("Create a hero first");
-    const banner = document.getElementById("aiInsightsBanner");
-    banner.classList.remove("hidden");
-    banner.innerHTML = `<span class="muted">Analyzing gaps & ecosystem bridges...</span>`;
-    try {
-      const resp = await withAiMachine("GAP ANALYSIS · COMPUTING ECOSYSTEM BRIDGES", () =>
-        api(`/api/agent/gap-insights/${state.activeProfileId}`, { method: "POST" })
-      );
-      const chips = (resp.suggestedSkills || []).map(name =>
-        `<button class="btn btn-primary btn-sm" onclick="addSuggestedGapSkill('${escapeHtml(name)}')">+ ${escapeHtml(name)}</button>`
-      ).join("");
-      banner.innerHTML = `
-        <div><strong>AI Bridge Analysis (${escapeHtml(resp.source)}):</strong> ${escapeHtml(resp.summary)}</div>
-        <div class="map-controls">${chips}<button class="btn btn-ghost btn-sm" onclick="document.getElementById('aiInsightsBanner').classList.add('hidden')">✕</button></div>
-      `;
-    } catch (err) {
-      banner.innerHTML = `<span class="muted">Error: ${escapeHtml(err.message)}</span>`;
-    }
+    document.getElementById("toolsMenu").classList.add("hidden");
+    await runGapInsightsPopup();
   });
 
   document.getElementById("aiRefineRoadmapBtn").addEventListener("click", async () => {
-    if (!state.activeProfileId) return showToast("Create a hero first");
+    if (!state.activeProfileId) return;
     try {
-      const resp = await withAiMachine("ROADMAP GENERATOR · TUNING HOURS & MILESTONES", () =>
+      const resp = await withAiMachine("OPTIMIZING LEARNING PATH & MILESTONES...", () =>
         api(`/api/agent/roadmap/${state.activeProfileId}`, { method: "POST" })
       );
       state.currentPathResponse = resp.updatedPath;
       renderHud(resp.updatedPath);
-      renderDuolingoQuestMap(resp.updatedPath, state.currentGaps);
-      showToast(`Roadmap tuned (${resp.source})`);
+      renderCurrentView();
+      showAiNotification(`✨ AI Path Optimized (${resp.source})`, resp.summary, resp.fallbackUsed);
     } catch (err) {
-      showToast(err.message);
+      showAiNotification("AI Optimize Error", err.message, true);
     }
   });
 
@@ -893,11 +1144,11 @@ function bindEvents() {
     document.getElementById("coachModal").classList.add("hidden");
   });
   document.getElementById("askCoachBtn").addEventListener("click", async () => {
-    if (!state.activeProfileId) return showToast("Create a hero first");
+    if (!state.activeProfileId) return;
     const out = document.getElementById("coachOutput");
-    out.innerHTML = `<p class="muted">Consulting Quest Giver...</p>`;
+    out.innerHTML = `<p class="muted">Consulting AI Advisor...</p>`;
     try {
-      const resp = await withAiMachine("QUEST GIVER · COMPUTING NEXT STRATEGY", () =>
+      const resp = await withAiMachine("AI ADVISOR · COMPUTING NEXT STEPS...", () =>
         api("/api/agent/recommend", {
           method: "POST",
           body: JSON.stringify({
@@ -907,16 +1158,11 @@ function bindEvents() {
         })
       );
       out.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <strong>${escapeHtml(resp.source)} (${escapeHtml(resp.model)})</strong>
-          <span class="badge">${resp.fallbackUsed ? "Fallback" : "Live AI"}</span>
-        </div>
-        <p>${escapeHtml(resp.summary)}</p>
+        <p><strong>${escapeHtml(resp.source)}:</strong> ${escapeHtml(resp.summary)}</p>
         ${resp.advice.map(a => `
-          <div class="lesson-box" style="margin-top:0.5rem">
-            <strong>${escapeHtml(a.skillName)}</strong>
-            <p>${escapeHtml(a.whyItMatters)}</p>
-            <p class="muted"><strong>Mini-project:</strong> ${escapeHtml(a.miniProject)}</p>
+          <div class="exercise-box" style="margin-top:0.5rem">
+            <strong>${escapeHtml(a.skillName)}</strong>: ${escapeHtml(a.whyItMatters)}<br/>
+            <em>Mini-project:</em> ${escapeHtml(a.miniProject)}
           </div>
         `).join("")}
       `;
@@ -924,6 +1170,31 @@ function bindEvents() {
       out.innerHTML = `<p class="muted">Error: ${escapeHtml(err.message)}</p>`;
     }
   });
+}
+
+async function runGapInsightsPopup() {
+  if (!state.activeProfileId) return;
+  try {
+    const resp = await withAiMachine("ANALYZING SKILL GAPS & ECOSYSTEM BRIDGES...", () =>
+      api(`/api/agent/gap-insights/${state.activeProfileId}`, { method: "POST" })
+    );
+    document.getElementById("gapInsightsSummary").textContent = resp.summary;
+    const suggestions = resp.suggestedSkills || [];
+    const box = document.getElementById("gapInsightsSuggestions");
+    box.innerHTML = suggestions.length > 0
+      ? suggestions.map(name => `
+          <div class="bridge-card">
+            <strong>${escapeHtml(name)}</strong>
+            <span>Recommended by ${escapeHtml(resp.source)}</span>
+            <div><button class="btn btn-emerald btn-sm" onclick="addSuggestedGapSkill('${escapeHtml(name)}'); this.disabled=true; this.textContent='Added ✓'">+ Add to Path</button></div>
+          </div>
+        `).join("")
+      : `<p class="muted">No additional bridge skills needed beyond your current roadmap.</p>`;
+    document.getElementById("gapInsightsModal").classList.remove("hidden");
+    showAiNotification(`✨ AI Gap Analysis (${resp.source})`, resp.summary, resp.fallbackUsed);
+  } catch (err) {
+    showAiNotification("AI Gap Analysis Error", err.message, true);
+  }
 }
 
 async function init() {
@@ -938,8 +1209,6 @@ async function init() {
 
   if (state.llmEnabled) {
     document.querySelectorAll(".llm-only").forEach(el => el.classList.remove("hidden"));
-    document.getElementById("matrixStream").textContent =
-      `01 · ${state.llmProvider.toUpperCase()} (${state.llmModel}) · STANDBY`;
   }
   populateSkillPickers();
   renderDraftChips();

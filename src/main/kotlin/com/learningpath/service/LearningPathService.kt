@@ -257,7 +257,8 @@ class LearningPathService(
     fun saveGeneratedSubTopics(
         profileId: String,
         stepId: String,
-        generated: List<SubTopicLesson>
+        generated: List<SubTopicLesson>,
+        parentTopicId: String? = null
     ): LearningPathResponse {
         val current = generateOrGetPath(profileId).path
         if (generated.isEmpty()) {
@@ -265,14 +266,15 @@ class LearningPathService(
         }
 
         val count = generated.size
+        val prefix = if (parentTopicId != null) "${parentTopicId}." else "t"
         val normalized = generated.mapIndexed { idx, lesson ->
-            val assignedId = lesson.id.takeIf { it.isNotBlank() } ?: "t${idx + 1}"
+            val assignedId = lesson.id.takeIf { it.isNotBlank() } ?: "$prefix${idx + 1}"
             val assignedDeps = lesson.dependsOn.takeIf { it.isNotEmpty() } ?: when {
                 idx == 0 -> emptyList()
-                count >= 4 && (idx == 1 || idx == 2) -> listOf("t1")
-                count >= 4 && idx == 3 -> listOf("t2", "t3")
-                count == 3 && (idx == 1 || idx == 2) -> listOf("t1")
-                else -> listOf("t$idx")
+                count >= 4 && (idx == 1 || idx == 2) -> listOf("${prefix}1")
+                count >= 4 && idx == 3 -> listOf("${prefix}2", "${prefix}3")
+                count == 3 && (idx == 1 || idx == 2) -> listOf("${prefix}1")
+                else -> listOf("$prefix$idx")
             }
             lesson.copy(id = assignedId, dependsOn = assignedDeps)
         }
@@ -281,11 +283,18 @@ class LearningPathService(
         val updatedSteps = current.steps.map { step ->
             if (step.id == stepId) {
                 targetName = step.skillName
-                val validTitles = normalized.map { it.title }.toSet()
-                step.copy(
-                    coreTopics = normalized,
-                    completedSubTopics = step.completedSubTopics.filter { it in validTitles }
-                )
+                if (parentTopicId != null) {
+                    val updatedTopics = step.coreTopics.map { topic ->
+                        if (topic.id == parentTopicId) topic.copy(children = normalized) else topic
+                    }
+                    step.copy(coreTopics = updatedTopics)
+                } else {
+                    val validTitles = normalized.map { it.title }.toSet()
+                    step.copy(
+                        coreTopics = normalized,
+                        completedSubTopics = step.completedSubTopics.filter { it in validTitles }
+                    )
+                }
             } else {
                 step
             }
