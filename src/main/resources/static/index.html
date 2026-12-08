@@ -2,101 +2,152 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SkillPath — Interactive Learning Path</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SkillPath</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Top Navigation & Progress HUD -->
-  <header class="hud">
-    <div class="hud-left">
+  <!-- Ultra-Clean Minimal Top Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
         <span class="brand-icon">🧭</span>
         <span class="brand-name">SkillPath</span>
       </div>
-      <span class="goal-pill" id="hudGoalTitle">Goal: —</span>
-    </div>
 
-    <div class="hud-center">
-      <div class="hud-bar-track">
-        <div class="hud-bar-fill" id="hudProgressFill" style="width: 0%"></div>
+      <div class="top-progress" id="topProgress">
+        <div class="top-bar-track">
+          <div class="top-bar-fill" id="hudProgressFill" style="width: 0%"></div>
+        </div>
+        <span class="top-xp" id="hudPts">0%</span>
       </div>
-      <div class="hud-stats">
-        <strong id="hudPts" class="hud-pts">0 PTS · 0%</strong>
-        <span id="hudCounts" class="hud-counts">0 / 0 Topics</span>
-      </div>
-      <button id="nextQuestBtn" class="btn btn-blue btn-sm" type="button" disabled>Continue ▶</button>
-    </div>
 
-    <!-- Compact User Menu (1 user = 1 profile, Sign Out to switch) -->
-    <div class="hud-right">
       <div class="dropdown" id="profileMenuWrap">
-        <button id="profileMenuBtn" class="btn btn-outline btn-sm" type="button">User ▾</button>
+        <button id="profileMenuBtn" class="user-pill" type="button">👤 User ▾</button>
         <div id="profileMenu" class="dropdown-menu hidden">
-          <button id="editProfileBtn" type="button">✎ Edit Profile</button>
-          <button id="themeToggleBtn" type="button">◐ Toggle Theme</button>
+          <button id="editProfileBtn" type="button">✎ Edit My Profile</button>
+          <button id="themeToggleBtn" type="button">◐ Switch Theme</button>
           <button id="signOutBtn" type="button">⎋ Sign Out</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- Main Workspace -->
-  <main class="viewport">
-    <!-- VIEW A: Main Learning Path Map -->
-    <div id="mainMapView" class="map-shell">
-      <div class="map-toolbar">
-        <div class="legend">
-          <span class="legend-item"><i class="dot dot-high"></i>Close ≥65%</span>
-          <span class="legend-item"><i class="dot dot-med"></i>Related 35–64%</span>
-          <span class="legend-item"><i class="dot dot-low"></i>New &lt;35%</span>
-          <span class="legend-item"><i class="dot dot-done"></i>Completed</span>
+  <!-- Main Single-Column Scrollable App Content -->
+  <main class="app-main">
+    <!-- TAB 1: LEARN (Duolingo-Style Winding Path) -->
+    <section id="tabLearn" class="app-screen">
+      <!-- Hero "Next Up" Card -->
+      <div class="next-card" id="nextUpCard">
+        <div class="next-card-text">
+          <span class="next-eyebrow" id="hudGoalTitle">YOUR LEARNING PATH</span>
+          <h2 id="nextUpTitle">Pick a profile to begin</h2>
+          <p class="muted" id="nextUpMeta">0 / 0 steps completed</p>
         </div>
+        <button id="nextQuestBtn" class="btn btn-primary btn-lg" type="button" disabled>Start ▶</button>
+      </div>
 
-        <!-- Clean Toolbar: Legend on Left, Single Compact Actions Menu on Right -->
-        <div class="toolbar-actions">
-          <div class="dropdown" id="toolsMenuWrap">
-            <button id="toolsMenuBtn" class="btn btn-outline btn-sm" type="button">Actions ▾</button>
-            <div id="toolsMenu" class="dropdown-menu hidden">
-              <button id="openAddSkillBtn" type="button">+ Add Skill</button>
-              <button id="aiGapInsightsBtn" class="llm-only hidden" type="button">✨ AI Gap &amp; Bridges</button>
-              <button id="aiRefineRoadmapBtn" class="llm-only hidden" type="button">✨ AI Optimize Path</button>
-              <button id="openCoachBtn" class="llm-only hidden" type="button">🎧 AI Advisor</button>
-              <button id="openReplanBtn" type="button">⟳ Replan Goal</button>
-              <button id="toggleExcludedBtn" type="button">Excluded (0)</button>
-            </div>
-          </div>
+      <!-- Winding Single-Column Learning Path -->
+      <div id="questTiers" class="path-stream"></div>
+    </section>
+
+    <!-- TAB 2: SKILLS & GAPS (Bridges, Readiness Bars, Add Skill, Replan) -->
+    <section id="tabGaps" class="app-screen hidden">
+      <div class="screen-header">
+        <h2>Skills &amp; Gaps</h2>
+        <div class="row-actions">
+          <button id="aiGapInsightsBtn" class="btn btn-violet btn-sm llm-only hidden" type="button">✨ AI Bridges</button>
+          <button id="aiRefineRoadmapBtn" class="btn btn-outline btn-sm llm-only hidden" type="button">✨ AI Tune</button>
         </div>
       </div>
 
-      <!-- Ecosystem Bridge Cards -->
-      <div id="bridgeStrip" class="bridge-grid hidden"></div>
-      <div id="aiInsightsBanner" class="ai-banner hidden"></div>
-
-      <!-- Branching Module Tree Canvas -->
-      <div class="tree-canvas" id="questCanvas">
-        <svg id="questConnectors" class="tree-svg"></svg>
-        <div id="questTiers" class="tree-units"></div>
+      <!-- Ecosystem Bridges -->
+      <div id="bridgeSection" class="panel hidden">
+        <div class="panel-head">
+          <h3>🌉 Recommended Bridges</h3>
+          <span class="muted">Ecosystem equivalents</span>
+        </div>
+        <div id="bridgeStrip" class="stack-list"></div>
       </div>
 
-      <div id="excludedDrawer" class="excluded-bar hidden"></div>
-    </div>
+      <!-- Add Custom / Catalog Skill -->
+      <div class="panel">
+        <h3>+ Add a Skill to Your Path</h3>
+        <div class="inline-form">
+          <input type="text" id="customQuestInput" list="skillAutocompleteList" placeholder="Search 100 skills or type custom..." autocomplete="off" />
+          <datalist id="skillAutocompleteList"></datalist>
+          <button id="addCustomQuestBtn" class="btn btn-emerald" type="button">Add</button>
+        </div>
+      </div>
 
-    <!-- VIEW B: Sub-Topic Tree Drill-Down -->
-    <div id="subTreeView" class="map-shell hidden">
-      <div class="subtree-nav">
-        <button id="backToPathBtn" class="btn btn-blue btn-sm" type="button">← Back to Learning Path</button>
-        <div class="subtree-breadcrumb" id="subTreeBreadcrumb">MODULE 1 / Topic / Sub-Topic Tree</div>
+      <!-- Missing Skills with Visual Readiness Bars -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Gap Analysis</h3>
+          <span class="muted" id="gapCountLabel">0 skills</span>
+        </div>
+        <div id="gapCardsList" class="stack-list"></div>
       </div>
-      <div class="subtree-banner" id="subTreeBanner">SUB-TREE</div>
-      <div class="subtree-card">
-        <svg id="subTreeConnectors" class="tree-svg"></svg>
-        <div id="subTreeDag" class="subtree-dag"></div>
+
+      <!-- Replan / Pivot Goal -->
+      <div class="panel">
+        <h3>Pivot Goal or Replan</h3>
+        <div class="inline-form">
+          <input type="text" id="replanGoalInput" placeholder="New goal title (optional)" />
+          <button id="confirmReplanBtn" class="btn btn-blue" type="button">Update</button>
+        </div>
+        <div class="row-actions" style="margin-top:0.5rem">
+          <button id="rebuildPathBtn" class="btn btn-ghost btn-sm" type="button">Rebuild Path</button>
+          <button id="editProfileBtn2" class="btn btn-ghost btn-sm" type="button">Edit Known &amp; Target Skills</button>
+        </div>
+        <details class="changelog-details" style="margin-top:0.5rem">
+          <summary>Path Change Log</summary>
+          <ul id="changeLogList"></ul>
+        </details>
       </div>
-    </div>
+    </section>
+
+    <!-- TAB 3: AI COACH (Hidden when LLM disabled) -->
+    <section id="tabCoach" class="app-screen hidden">
+      <div class="screen-header">
+        <h2>🤖 AI Learning Coach</h2>
+        <span class="pill-dark" id="coachModelBadge">DeepSeek</span>
+      </div>
+
+      <div class="panel">
+        <p class="muted">Your coach already knows your saved skills, 0–1 readiness scores, and current progress.</p>
+        <div class="prompt-chips">
+          <button class="prompt-chip" type="button" onclick="quickCoachPrompt('What mini-project should I build this week?')">💡 Weekly mini-project</button>
+          <button class="prompt-chip" type="button" onclick="quickCoachPrompt('How do I leverage my current skills to learn faster?')">⚡ Bridge from my stack</button>
+          <button class="prompt-chip" type="button" onclick="quickCoachPrompt('Give me a focused 7-day study schedule.')">📅 7-day study plan</button>
+        </div>
+        <div class="inline-form">
+          <input type="text" id="coachQuestionInput" placeholder="Ask your coach anything..." />
+          <button id="askCoachBtn" class="btn btn-violet" type="button">Ask ▶</button>
+        </div>
+      </div>
+
+      <div id="coachOutput" class="stack-list"></div>
+    </section>
   </main>
 
-  <!-- Centered AI Compute Popup (Only visible while AI is actively running) -->
+  <!-- Familiar Mobile-First Bottom Navigation Bar -->
+  <nav class="bottom-nav" aria-label="Main Navigation">
+    <button class="nav-item active" id="navLearn" type="button" onclick="switchAppTab('learn')">
+      <span class="nav-icon">🗺</span>
+      <span>Learn</span>
+    </button>
+    <button class="nav-item" id="navGaps" type="button" onclick="switchAppTab('gaps')">
+      <span class="nav-icon">🎯</span>
+      <span>Skills</span>
+    </button>
+    <button class="nav-item llm-only hidden" id="navCoach" type="button" onclick="switchAppTab('coach')">
+      <span class="nav-icon">🤖</span>
+      <span>Coach</span>
+    </button>
+  </nav>
+
+  <!-- Centered AI Compute Popup (Only visible while AI is actively computing) -->
   <div id="aiComputePopup" class="ai-compute-backdrop hidden" role="status" aria-live="polite">
     <div class="ai-compute-popup">
       <div class="ai-eq-row">
@@ -104,298 +155,206 @@
         <div class="ai-waveform">
           <span></span><span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span><span></span>
-          <span></span><span></span><span></span><span></span>
         </div>
       </div>
       <div class="ai-op-label" id="aiOpLabel">COMPUTING...</div>
     </div>
   </div>
 
-  <!-- Add Skill Modal (Triggered from Actions Menu) -->
-  <div id="addSkillModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h2>+ Add Skill to Path</h2>
-        <button id="closeAddSkillBtn" class="btn-close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <label>Choose from 100 skills or type a custom skill
-          <input type="text" id="customQuestInput" list="skillAutocompleteList" placeholder="Start typing (e.g. GraphQL, Kubernetes)..." autocomplete="off" />
-          <datalist id="skillAutocompleteList"></datalist>
-        </label>
-      </div>
-      <div class="modal-footer">
-        <button id="addCustomQuestBtn" class="btn btn-emerald" type="button">Add to Roadmap</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Auto AI Gap Analysis Result Popup -->
-  <div id="gapInsightsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-detail">
-      <div class="detail-top">
-        <h2>✨ AI Gap Analysis &amp; Ecosystem Bridges</h2>
-        <button id="closeGapInsightsBtn" class="btn-close" type="button">✕</button>
-      </div>
-      <p id="gapInsightsSummary" class="detail-overview"></p>
-      <div id="gapInsightsSuggestions" class="bridge-grid"></div>
-      <div class="modal-footer" style="padding:0.75rem 0 0; border-top:1px solid var(--border)">
-        <button id="gapInsightsDoneBtn" class="btn btn-blue" type="button">Continue to Roadmap →</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Right-Click Context Menu on Quest Nodes -->
-  <div id="nodeContextMenu" class="context-menu hidden" role="menu">
-    <button id="ctxAiLearnBtn" class="llm-only hidden" type="button">✨ AI ile Detay Öğren</button>
-    <button id="ctxOpenDetailBtn" type="button">📖 Detayları Aç</button>
-    <button id="ctxToggleDoneBtn" type="button">✓ Durumu Değiştir</button>
-  </div>
-
-  <!-- AI Notification Toast Stack -->
-  <div id="aiNotificationArea" class="ai-notify-area"></div>
-
-  <!-- Centered Topic Learning & Playground Modal -->
+  <!-- Clean Full-Sheet Lesson & Code Playground Modal -->
   <div id="questMissionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-detail modal-playground">
-      <div class="detail-top">
-        <div class="detail-badges">
-          <span id="missionBadge" class="pill-amber">Kotlin · T2</span>
-          <span id="missionCategory" class="pill-dark">language</span>
+    <div class="sheet-card">
+      <div class="sheet-header">
+        <div>
+          <span id="missionBadge" class="pill-emerald">Kotlin</span>
+          <span id="missionMatchPill" class="pill-dark">78% match</span>
         </div>
         <button id="closeMissionBtn" class="btn-close" type="button">✕</button>
       </div>
 
-      <h2 id="missionTitle" class="detail-title">OOP &amp; Sealed Classes</h2>
+      <div class="sheet-body">
+        <h2 id="missionTitle" class="sheet-title">Topic Title</h2>
+        <p id="missionPrereqs" class="muted"></p>
 
-      <div class="detail-meta-row">
-        <div class="detail-match">
-          <span id="missionMatchPill" class="pill-green">78% Close Match</span>
-          <p id="missionReason" class="muted">Concept overlap with C#</p>
-        </div>
-        <span id="missionPrereqs" class="pill-prereq">Prerequisite: —</span>
-      </div>
-
-      <!-- Interactive Learning Tabs -->
-      <div class="modal-tabs" role="tablist">
-        <button class="tab-btn active" id="tabLessonBtn" type="button" onclick="switchTopicTab('lesson')">📖 Lesson &amp; Tutor</button>
-        <button class="tab-btn" id="tabPlaygroundBtn" type="button" onclick="switchTopicTab('playground')">💻 Code Playground</button>
-        <button class="tab-btn" id="tabQuizBtn" type="button" onclick="switchTopicTab('quiz')">🧪 Quick Check</button>
-      </div>
-
-      <!-- TAB 1: Lesson & AI Tutor -->
-      <div id="tabPanelLesson" class="tab-panel">
-        <div class="detail-section">
-          <h3>Topic Overview</h3>
-          <p id="missionExplanation" class="detail-overview"></p>
+        <!-- 3 Simple Learning Tabs -->
+        <div class="segmented-tabs" role="tablist">
+          <button class="seg-btn active" id="tabLessonBtn" type="button" onclick="switchTopicTab('lesson')">📖 Learn</button>
+          <button class="seg-btn" id="tabPlaygroundBtn" type="button" onclick="switchTopicTab('playground')">💻 Try Code</button>
+          <button class="seg-btn" id="tabQuizBtn" type="button" onclick="switchTopicTab('quiz')">🧪 Quiz</button>
         </div>
 
-        <pre class="detail-code"><code id="missionCode"></code></pre>
-
-        <div class="exercise-box">
-          <strong>Hands-On Exercise:</strong> <span id="missionExercise"></span>
-        </div>
-
-        <div class="tutor-interactive llm-only hidden" id="tutorInteractiveBox">
-          <div class="picker-controls">
-            <button id="teachMeBtn" class="btn btn-violet btn-sm" type="button">✨ Teach Me (Analogy from My Stack)</button>
-            <input type="text" id="tutorQuestionInput" placeholder="Ask a question about this topic..." style="flex:1" />
-            <button id="askTutorBtn" class="btn btn-blue btn-sm" type="button">Ask</button>
+        <!-- LEARN TAB -->
+        <div id="tabPanelLesson" class="tab-panel">
+          <p id="missionExplanation" class="body-copy"></p>
+          <pre class="code-box"><code id="missionCode"></code></pre>
+          <div class="exercise-box">
+            <strong>Hands-On Practice:</strong> <span id="missionExercise"></span>
           </div>
-          <div id="teachOutput" class="teach-output hidden"></div>
-        </div>
-      </div>
 
-      <!-- TAB 2: Swift Playgrounds-Style Interactive Code Lab -->
-      <div id="tabPanelPlayground" class="tab-panel hidden">
-        <div class="exercise-box">
-          <strong>Challenge:</strong> <span id="playgroundChallengeText"></span>
-        </div>
-        <div class="pg-editor-wrap">
-          <div class="pg-editor-bar">
-            <span id="pgLangBadge" class="muted">Interactive Editor</span>
-            <div class="toolbar-actions">
-              <button id="pgResetBtn" class="btn btn-ghost btn-sm" type="button">↺ Reset Starter</button>
-              <button id="pgRunBtn" class="btn btn-emerald btn-sm" type="button">▶ Run &amp; Evaluate</button>
+          <!-- AI Tutor Helpers (Hidden when LLM disabled) -->
+          <div class="tutor-box llm-only hidden" id="tutorInteractiveBox">
+            <div class="row-actions">
+              <button id="teachMeBtn" class="btn btn-violet btn-sm" type="button">✨ Explain Using My Stack</button>
+              <button id="splitSubTopicsBtn" class="btn btn-outline btn-sm" type="button">🌿 Split into Sub-Steps</button>
             </div>
+            <div class="inline-form">
+              <input type="text" id="tutorQuestionInput" placeholder="Ask a question about this topic..." />
+              <button id="askTutorBtn" class="btn btn-blue btn-sm" type="button">Ask</button>
+            </div>
+            <div id="teachOutput" class="teach-output hidden"></div>
           </div>
-          <textarea id="playgroundEditor" class="pg-editor" rows="8" spellcheck="false"></textarea>
         </div>
-        <div id="playgroundConsole" class="pg-console hidden"></div>
+
+        <!-- TRY CODE TAB (Swift Playgrounds-style) -->
+        <div id="tabPanelPlayground" class="tab-panel hidden">
+          <div class="exercise-box">
+            <strong>Challenge:</strong> <span id="playgroundChallengeText"></span>
+          </div>
+          <div class="pg-wrap">
+            <div class="pg-bar">
+              <span id="pgLangBadge" class="muted">Playground</span>
+              <div class="row-actions">
+                <button id="pgResetBtn" class="btn btn-ghost btn-sm" type="button">↺ Reset</button>
+                <button id="pgRunBtn" class="btn btn-emerald btn-sm" type="button">▶ Run &amp; Check</button>
+              </div>
+            </div>
+            <textarea id="playgroundEditor" class="pg-editor" rows="8" spellcheck="false"></textarea>
+          </div>
+          <div id="playgroundConsole" class="pg-console hidden"></div>
+        </div>
+
+        <!-- QUIZ TAB -->
+        <div id="tabPanelQuiz" class="tab-panel hidden">
+          <button id="generateQuizBtn" class="btn btn-violet" type="button" style="width:100%">🧪 Start 2-Question Check</button>
+          <div id="quizContainer" class="stack-list"></div>
+        </div>
       </div>
 
-      <!-- TAB 3: Quick Check Mini-Quiz -->
-      <div id="tabPanelQuiz" class="tab-panel hidden">
-        <div class="picker-header">
-          <p class="muted">Verify your understanding before completing this topic.</p>
-          <button id="generateQuizBtn" class="btn btn-violet btn-sm" type="button">🧪 Start 2-Question Check</button>
-        </div>
-        <div id="quizContainer" class="quiz-container"></div>
-      </div>
-
-      <div class="detail-footer" id="missionFooter"></div>
+      <!-- Sticky Single Primary Action Footer -->
+      <div class="sheet-footer" id="missionFooter"></div>
     </div>
   </div>
 
-  <!-- Welcome / Sign-In Gate Modal (Shown when signed out) -->
+  <!-- Auto AI Gap Analysis Popup -->
+  <div id="gapInsightsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-card sheet-sm">
+      <div class="sheet-header">
+        <h3>✨ AI Gap Analysis</h3>
+        <button id="closeGapInsightsBtn" class="btn-close" type="button">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p id="gapInsightsSummary" class="body-copy"></p>
+        <div id="gapInsightsSuggestions" class="stack-list"></div>
+      </div>
+      <div class="sheet-footer">
+        <button id="gapInsightsDoneBtn" class="btn btn-primary btn-full" type="button">Go to My Path →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome / Sign-In Gate (1 User = 1 Profile) -->
   <div id="authGateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <div>
-          <h2>🧭 Welcome to SkillPath</h2>
-          <p class="muted">Sign in to your profile or create a new account.</p>
+    <div class="sheet-card sheet-sm">
+      <div class="sheet-body" style="text-align:center; padding-top:1.75rem">
+        <div style="font-size:2.4rem">🧭</div>
+        <h2 style="margin:0.3rem 0">Welcome to SkillPath</h2>
+        <p class="muted">Turn your skills and goals into a clear, step-by-step learning journey.</p>
+        <div id="existingUsersBox" class="stack-list hidden" style="text-align:left; margin-top:0.75rem">
+          <span class="muted">Continue as:</span>
+          <div id="existingUsersList" class="stack-list"></div>
         </div>
       </div>
-      <div class="modal-body">
-        <div id="existingUsersBox" class="picker-box hidden">
-          <h3>Continue as Existing User</h3>
-          <div id="existingUsersList" class="user-pick-list"></div>
-        </div>
-        <button id="createAccountBtn" class="btn btn-emerald" type="button" style="width:100%">+ Create New Profile</button>
+      <div class="sheet-footer">
+        <button id="createAccountBtn" class="btn btn-emerald btn-full" type="button">+ Create My Profile</button>
       </div>
     </div>
   </div>
 
-  <!-- 2-Step Onboarding Wizard Modal -->
+  <!-- Clean 2-Step Onboarding Wizard -->
   <div id="wizardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-wizard">
-      <div class="modal-header">
+    <div class="sheet-card">
+      <div class="sheet-header">
         <div>
-          <span class="pill-green" id="wizardStepBadge">STEP 1 OF 2</span>
-          <h2 id="wizardTitle">Who Are You? — Known Skills</h2>
-          <p class="muted" id="wizardSubtitle">First, tell us what you already know.</p>
+          <span class="pill-emerald" id="wizardStepBadge">STEP 1 OF 2</span>
+          <h3 id="wizardTitle" style="margin:0.25rem 0 0">What Do You Know?</h3>
         </div>
-        <div class="toolbar-actions">
-          <button id="loadDemoBtn" class="btn btn-ghost btn-sm" type="button">Sample Hero</button>
+        <div class="row-actions">
+          <button id="loadDemoBtn" class="btn btn-ghost btn-sm" type="button">Try Demo</button>
           <button id="closeWizardBtn" class="btn-close" type="button">✕</button>
         </div>
       </div>
 
-      <div class="modal-body" id="wizardStep1">
-        <div class="form-grid">
-          <label>Name
-            <input type="text" id="learnerName" placeholder="e.g. Deniz" />
-          </label>
-          <label>Short Background
-            <input type="text" id="experienceSummary" placeholder="e.g. 3 years C# & .NET backend" />
-          </label>
-        </div>
+      <!-- Step 1: Known Skills -->
+      <div class="sheet-body" id="wizardStep1">
+        <label>Your Name
+          <input type="text" id="learnerName" placeholder="e.g. Deniz" />
+        </label>
+        <label>Short Background
+          <input type="text" id="experienceSummary" placeholder="e.g. 3 years C# & .NET" />
+        </label>
 
-        <div class="picker-box llm-only hidden" id="cvExtractorBox">
-          <div class="picker-header">
-            <h3>✨ Auto-Fill from CV / PDF / Portfolio</h3>
-            <input type="file" id="cvFileInput" accept=".pdf,.md,.txt" />
-          </div>
-          <div class="picker-controls">
-            <input type="text" id="cvTextInput" placeholder="Or paste resume text..." style="flex:1" />
-            <input type="text" id="websiteUrlInput" placeholder="Or website URL (https://...)" style="flex:1" />
-            <button id="extractSkillsBtn" class="btn btn-violet btn-sm" type="button">Extract Skills</button>
+        <div class="panel llm-only hidden" id="cvExtractorBox">
+          <h3>✨ Auto-Fill from CV / PDF / URL</h3>
+          <input type="file" id="cvFileInput" accept=".pdf,.md,.txt" />
+          <div class="inline-form">
+            <input type="text" id="cvTextInput" placeholder="Or paste CV text / URL..." />
+            <button id="extractSkillsBtn" class="btn btn-violet btn-sm" type="button">Extract</button>
           </div>
         </div>
 
-        <div class="picker-box">
-          <div class="picker-header">
-            <h3>Add Known Skills</h3>
-            <div class="picker-filters">
-              <input type="text" id="skillSearchInput1" placeholder="Search skills..." />
-              <select id="skillCategoryFilter1"><option value="all">All Categories</option></select>
-            </div>
-          </div>
-          <div class="picker-controls">
+        <div class="panel">
+          <h3>Your Current Skills</h3>
+          <input type="text" id="skillSearchInput1" placeholder="Filter skills..." />
+          <div class="inline-form">
             <select id="knownSkillSelect"></select>
-            <select id="knownSkillLevel">
+            <select id="knownSkillLevel" style="max-width:125px">
               <option value="BEGINNER">Beginner</option>
               <option value="INTERMEDIATE" selected>Intermediate</option>
               <option value="ADVANCED">Advanced</option>
             </select>
-            <input type="number" id="knownSkillYears" min="0" max="40" step="0.5" value="2" />
-            <button id="addKnownSkillBtn" class="btn btn-blue btn-sm" type="button">+ Add Known</button>
+            <button id="addKnownSkillBtn" class="btn btn-blue btn-sm" type="button">+ Add</button>
           </div>
           <div id="currentSkillsList" class="chip-list"></div>
         </div>
       </div>
 
-      <div class="modal-body hidden" id="wizardStep2">
-        <div class="form-grid">
-          <label>Goal Type
+      <!-- Step 2: Target Stacks & Confirm -->
+      <div class="sheet-body hidden" id="wizardStep2">
+        <div class="inline-form">
+          <label style="flex:0 0 115px">Type
             <select id="goalType">
               <option value="ROLE">Role</option>
               <option value="PROJECT">Project</option>
-              <option value="STACK">New Stack</option>
+              <option value="STACK">Stack</option>
             </select>
           </label>
-          <label>Goal Title
+          <label style="flex:1">Your Goal
             <input type="text" id="goalTitle" placeholder="e.g. Kotlin Backend Engineer" />
           </label>
         </div>
 
-        <div class="picker-box">
-          <div class="picker-header">
-            <h3>Choose Target Stacks</h3>
-            <div class="picker-filters">
-              <input type="text" id="skillSearchInput2" placeholder="Search target stacks..." />
-              <select id="skillCategoryFilter2"><option value="all">All Categories</option></select>
-            </div>
-          </div>
-          <div class="picker-controls">
+        <div class="panel">
+          <h3>Target Stacks to Learn</h3>
+          <input type="text" id="skillSearchInput2" placeholder="Filter target stacks..." />
+          <div class="inline-form">
             <select id="targetSkillSelect"></select>
-            <button id="addTargetSkillBtn" class="btn btn-blue btn-sm" type="button">+ Add Target</button>
+            <button id="addTargetSkillBtn" class="btn btn-blue btn-sm" type="button">+ Add</button>
           </div>
           <div id="targetSkillsList" class="chip-list"></div>
         </div>
 
-        <div class="confirm-box" id="wizardConfirmSummary"></div>
+        <div class="panel" id="wizardConfirmSummary"></div>
       </div>
 
-      <div class="modal-footer">
+      <div class="sheet-footer">
         <button id="wizardBackBtn" class="btn btn-ghost hidden" type="button">← Back</button>
-        <button id="wizardNextBtn" class="btn btn-blue" type="button">Next: Choose Targets →</button>
-        <button id="wizardConfirmBtn" class="btn btn-emerald hidden" type="button">Confirm &amp; Build Path ✓</button>
+        <button id="wizardNextBtn" class="btn btn-primary btn-full" type="button">Next: Pick Goal →</button>
+        <button id="wizardConfirmBtn" class="btn btn-emerald btn-full hidden" type="button">Build My Path ✓</button>
       </div>
     </div>
   </div>
 
-  <!-- Replan Modal -->
-  <div id="replanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h2>Replan / Pivot Goal</h2>
-        <button id="closeReplanModalBtn" class="btn-close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <label>New Goal Title (optional)
-          <input type="text" id="replanGoalInput" placeholder="e.g. Cloud Platform Architect" />
-        </label>
-        <p class="muted">Completed topics and sub-trees are preserved automatically.</p>
-        <details class="changelog-details">
-          <summary>Change Log</summary>
-          <ul id="changeLogList"></ul>
-        </details>
-      </div>
-      <div class="modal-footer">
-        <button id="rebuildPathBtn" class="btn btn-ghost" type="button">Rebuild</button>
-        <button id="confirmReplanBtn" class="btn btn-blue" type="button">Apply Replan</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- AI Advisor Modal -->
-  <div id="coachModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-detail">
-      <div class="detail-top">
-        <h2>🎧 AI Advisor</h2>
-        <button id="closeCoachModalBtn" class="btn-close" type="button">✕</button>
-      </div>
-      <div class="picker-controls" style="margin-bottom:0.85rem">
-        <input type="text" id="coachQuestionInput" placeholder="Ask about your Learning Path (e.g. What should I build first?)" style="flex:1" />
-        <button id="askCoachBtn" class="btn btn-violet" type="button">Ask Advisor</button>
-      </div>
-      <div id="coachOutput" class="ai-output">
-        <p class="muted">Grounded in your saved profile, 0–1 similarity scores, and current progress.</p>
-      </div>
-    </div>
-  </div>
-
+  <div id="aiNotificationArea" class="ai-notify-area"></div>
   <div id="toast" class="toast hidden"></div>
   <script src="/app.js"></script>
 </body>
