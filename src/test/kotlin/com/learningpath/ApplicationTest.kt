@@ -954,6 +954,27 @@ class ApplicationTest {
         val emptyUploadRes = client.submitFormWithBinaryData(url = "/api/agent/extract-cv", formData = emptyList())
         assertEquals(HttpStatusCode.BadRequest, emptyUploadRes.status)
 
+        // Add custom skill with slash & spaces -> stepId must be URL-safe (no 404 on AI tutor)
+        client.post("/api/profiles/${created.id}/gaps/adjust") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(GapAdjustmentRequest(addSkills = listOf("TensorFlow Lite / ML Kit"))))
+        }
+        val pathWithSlash = json.decodeFromString<LearningPathResponse>(
+            client.get("/api/profiles/${created.id}/path?rebuild=true").bodyAsText()
+        )
+        val slashStep = pathWithSlash.path.steps.first { it.skillName == "TensorFlow Lite / ML Kit" }
+        assertFalse("/" in slashStep.id)
+        assertFalse(" " in slashStep.id)
+        val slashTutorRes = client.post("/api/agent/tutor/${created.id}/${slashStep.id}") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(TopicBreakdownRequest(focusTopic = "On-device inference", parentTopicId = "t1")))
+        }
+        assertEquals(HttpStatusCode.OK, slashTutorRes.status)
+        val slashTutor = json.decodeFromString<TopicBreakdownResponse>(slashTutorRes.bodyAsText())
+        val updatedSlashStep = assertNotNull(slashTutor.updatedPath).path.steps.first { it.id == slashStep.id }
+        assertEquals(2, updatedSlashStep.coreTopics.size)
+        assertEquals(listOf("t1", "t2"), updatedSlashStep.coreTopics.map { it.id })
+
         // DELETE profile -> 204 then 404
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/profiles/${created.id}").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/profiles/${created.id}").status)

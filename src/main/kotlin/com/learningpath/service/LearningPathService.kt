@@ -265,8 +265,12 @@ class LearningPathService(
             return LearningPathResponse(current, computeProgress(current))
         }
 
+        val targetStep = current.steps.firstOrNull { it.id == stepId }
+            ?: throw IllegalArgumentException("Step not found: $stepId")
+        val attachAsChildren = parentTopicId != null && targetStep.coreTopics.any { it.id == parentTopicId }
+
         val count = generated.size
-        val prefix = if (parentTopicId != null) "${parentTopicId}." else "t"
+        val prefix = if (attachAsChildren) "${parentTopicId}." else "t"
         val normalized = generated.mapIndexed { idx, lesson ->
             val assignedId = lesson.id.takeIf { it.isNotBlank() } ?: "$prefix${idx + 1}"
             val assignedDeps = lesson.dependsOn.takeIf { it.isNotEmpty() } ?: when {
@@ -279,11 +283,10 @@ class LearningPathService(
             lesson.copy(id = assignedId, dependsOn = assignedDeps)
         }
 
-        var targetName = ""
+        val targetName = targetStep.skillName
         val updatedSteps = current.steps.map { step ->
             if (step.id == stepId) {
-                targetName = step.skillName
-                if (parentTopicId != null) {
+                if (attachAsChildren) {
                     val updatedTopics = step.coreTopics.map { topic ->
                         if (topic.id == parentTopicId) topic.copy(children = normalized) else topic
                     }
@@ -298,9 +301,6 @@ class LearningPathService(
             } else {
                 step
             }
-        }
-        if (targetName.isEmpty()) {
-            throw IllegalArgumentException("Step not found: $stepId")
         }
 
         val note = "Saved ${normalized.size} AI sub-task(s) for '$targetName'."
@@ -517,7 +517,7 @@ class LearningPathService(
             val previous = previousStepByKey[gap.key]
             val meta = skillGraph.metadataFor(gap.skillId)
             LearningStep(
-                id = gap.key.replace(":", "-"),
+                id = toSafeStepId(gap.key),
                 order = index + 1,
                 skillId = gap.skillId,
                 parentId = gap.parentId,
@@ -545,6 +545,11 @@ class LearningPathService(
             updatedAt = Instant.now().toString()
         )
     }
+
+    private fun toSafeStepId(key: String): String =
+        key.replace(":", "-")
+            .replace(Regex("[^a-zA-Z0-9_-]+"), "-")
+            .trim('-')
 
     private fun computeProgress(path: LearningPath): ProgressSummary {
         val total = path.steps.size

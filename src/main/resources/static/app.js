@@ -605,7 +605,7 @@ window.toggleTopicDone = async (stepId, topicTitle, markDone) => {
   const topLevelDone = topics.filter(t => set.has(t.title)).length;
   const nextStatus = topLevelDone === topics.length ? "DONE" : (set.size > 0 ? "IN_PROGRESS" : "PENDING");
 
-  const updated = await api(`/api/profiles/${state.activeProfileId}/path/steps/${stepId}`, {
+  const updated = await api(`/api/profiles/${state.activeProfileId}/path/steps/${encodeURIComponent(stepId)}`, {
     method: "PATCH",
     body: JSON.stringify({ status: nextStatus, completedSubTopics: Array.from(set) })
   });
@@ -624,7 +624,7 @@ async function runTeachMe(question = null) {
   const historyPayload = state.tutorChatHistory.slice(-6);
   try {
     const resp = await withAiMachine(`TEACHING "${ctx.topic.title.toUpperCase()}"...`, () =>
-      api(`/api/agent/teach/${state.activeProfileId}/${ctx.step.id}`, {
+      api(`/api/agent/teach/${state.activeProfileId}/${encodeURIComponent(ctx.step.id)}`, {
         method: "POST",
         body: JSON.stringify({
           topicTitle: ctx.topic.title,
@@ -673,7 +673,7 @@ async function runSplitSubTopics() {
   document.getElementById("questMissionModal").classList.add("hidden");
   try {
     const resp = await withAiMachine(`SPLITTING "${ctx.topic.title.toUpperCase()}"...`, () =>
-      api(`/api/agent/tutor/${state.activeProfileId}/${ctx.step.id}`, {
+      api(`/api/agent/tutor/${state.activeProfileId}/${encodeURIComponent(ctx.step.id)}`, {
         method: "POST",
         body: JSON.stringify({ focusTopic: ctx.topic.title, parentTopicId: ctx.topic.id })
       })
@@ -697,7 +697,7 @@ async function runPlaygroundEvaluate() {
   consoleEl.innerHTML = `<p class="muted">Checking your code...</p>`;
   try {
     const resp = await withAiMachine(`CHECKING ${ctx.step.skillName.toUpperCase()} CODE...`, () =>
-      api(`/api/agent/playground/${state.activeProfileId}/${ctx.step.id}`, {
+      api(`/api/agent/playground/${state.activeProfileId}/${encodeURIComponent(ctx.step.id)}`, {
         method: "POST",
         body: JSON.stringify({
           topicTitle: ctx.topic.title,
@@ -729,7 +729,7 @@ async function runGenerateQuiz() {
   box.innerHTML = `<p class="muted">Creating quick check...</p>`;
   try {
     const resp = await withAiMachine(`CREATING QUICK QUIZ...`, () =>
-      api(`/api/agent/quiz/${state.activeProfileId}/${ctx.step.id}`, {
+      api(`/api/agent/quiz/${state.activeProfileId}/${encodeURIComponent(ctx.step.id)}`, {
         method: "POST",
         body: JSON.stringify({ focusTopic: ctx.topic.title })
       })
