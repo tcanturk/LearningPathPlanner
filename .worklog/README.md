@@ -30,7 +30,7 @@ Don't squash, rebase or force-push your history, because that removes the link b
 | Interface (API, CLI, UI, other) | REST API + Web UI |
 | Coding agent(s) and model(s) | Antigravity |
 | LLM used in the agent feature | DeepSeek (`deepseek-chat`) with deterministic fallback |
-| Extensions built, if any | |
+| Extensions built, if any | Interactive AI Tutor, Code Playground, Quick Check Quiz, CV/PDF/URL Extractor, Cross-Stack Bridges, `SwitchableLlmProvider` live resilience tester |
 
 ## Decisions
 
@@ -82,17 +82,17 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Commits:** `1269250`, `6edb676` (tagged `Decision: D4`)
 - **Looking back:** Cleaner separation of concerns in both storage and UI flow.
 
-### D5. Interactive AI Tutor, Swift Playgrounds-style code lab, and Quick Check quiz
+### D5. Interactive AI Tutor, Code Playground, mobile-first 3-step UI, AI guardrails, and `SwitchableLlmProvider`
 
 - **When:** day 5
-- **Area:** interface, agent setup, architecture
-- **Context:** After organizing the SkillPath map and sub-nodes, learners needed an interactive way to actually *learn* and practice each topic rather than only reading static summaries.
-- **Options considered:** (1) Static reading cards + external docs links; (2) Embed a 3-tab interactive learning modal per topic: AI Tutor (stack-analogy lesson + topic Q&A), Swift Playgrounds-style Code Playground with AI evaluation & console output, and a Quick Check mini-quiz (all with deterministic fallbacks).
-- **Choice:** Option 2 — add `/api/agent/teach`, `/api/agent/playground`, and `/api/agent/quiz` behind `LlmProvider`, rendered as clean tabs inside the Topic Detail Modal (showing the Code Playground for coding topics).
-- **Why:** Turns the learning path into an active hands-on studio while staying 100% safe without executing untrusted user code on the server.
-- **Agent's role:** User proposed the Swift Playgrounds-style interactive coding lab combined with AI tutoring and quiz checks.
-- **Commits:** *(tagged `Decision: D5`)*
-- **Looking back:** Strong differentiator for the demo while reusing our pluggable `LlmProvider` and fallback pattern.
+- **Area:** interface, agent setup, architecture, testing
+- **Context:** Learners needed an active way to learn and practice each topic, a simpler mobile-friendly UI, stronger protection against malformed/empty LLM replies, unified learner/chat context across prompts, and an easy live way to test `No LLM` / `Broken LLM` / `OK LLM` resilience.
+- **Options considered:** (1) Static reading cards + ad-hoc inline prompts; (2) 3-step guided lesson sheet (`Learn` -> `Try Code` -> `Quiz`) with collapsible `Ask AI` chat drawer, centralized `AgentPromptSkills` + canonical Profile Brief + chat history, strict JSON/semantic guardrails, and a `SwitchableLlmProvider` decorator (`NoLlmProvider` / `BrokenLlmProvider` / live) keeping `DeepSeekAgentService` free of test logic.
+- **Choice:** Option 2 — mobile-first 3-tab UI (`Learn` / `Skills` / `Coach`), `/api/agent/teach`, `/api/agent/playground`, `/api/agent/quiz`, `/api/agent/mode`, `AgentPromptSkills`, `SwitchableLlmProvider`, and 17 automated tests covering CRUD, 400/404, malformed/empty LLM fallbacks, and live mode switching.
+- **Why:** Turns the roadmap into a safe hands-on learning studio while proving LLM failure resilience both in automated tests and live in the UI without polluting core domain/agent services.
+- **Agent's role:** User drove the Swift Playgrounds-style lab, mobile-first UX simplification, `SwitchableLlmProvider` abstraction, and factual (non-hardcoded) prompt skills.
+- **Commits:** `520245e`, `e7beedc`, `db53e37`, `765ee17`, `290bb2a`, `d75d9b6` (tagged `Decision: D5`)
+- **Looking back:** Clean, cohesive finish with 17/17 passing tests and verifiable live resilience.
 
 ## Anything else
 
