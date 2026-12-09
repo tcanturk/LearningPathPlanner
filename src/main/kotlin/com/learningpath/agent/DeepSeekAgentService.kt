@@ -155,17 +155,7 @@ class DeepSeekAgentService(
         }
 
         val catalogNames = catalog.joinToString(", ") { it.name }
-        val systemPrompt = """
-            You extract technical skills from a CV or personal website text.
-            Prefer matching skill names from this catalog when applicable: [$catalogNames].
-            Respond ONLY with valid JSON:
-            {
-              "experienceSummary": "1-2 sentence summary of the person's background",
-              "skills": [
-                { "name": "SkillName", "level": "BEGINNER|INTERMEDIATE|ADVANCED", "yearsExperience": 1.5 }
-              ]
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.cvExtractorSkill(catalogNames)
 
         return try {
             val content = llmProvider.completeJson(systemPrompt, combinedText)
@@ -213,17 +203,7 @@ class DeepSeekAgentService(
             return gapInsightsFallback(profile, gapAnalysis, activeGaps, "${llmProvider.providerName} API key is not configured.")
         }
 
-        val systemPrompt = """
-            You are a technical career & skill-gap analyst.
-            Compare the learner's known stack against their target roadmap.
-            In addition to summarizing the 0-1 similarity scores, recommend up to 3 missing ecosystem equivalents or bridge tools NOT already in the roadmap
-            (for example: if moving from C#/.NET to Kotlin, suggest Gradle or Ktor/Coroutines instead of .NET tools; if moving from Python to Node, suggest TypeScript/npm tooling).
-            Respond ONLY with valid JSON:
-            {
-              "summary": "2 sentence gap & ecosystem transition insight",
-              "suggestedSkills": ["BridgeSkill1", "BridgeSkill2"]
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.gapAnalystSkill(profile)
 
         val userPrompt = buildString {
             appendLine(buildProfileBrief(profile, gapAnalysis = gapAnalysis))
@@ -267,17 +247,7 @@ class DeepSeekAgentService(
             return resp to emptyList()
         }
 
-        val systemPrompt = """
-            You are a curriculum architect. Given a topological learning path, refine estimatedHours (1-40)
-            and write a concise 1-sentence milestoneNote tailored to the learner's background and similarity score.
-            Do NOT invent or remove skills. Respond ONLY with valid JSON:
-            {
-              "summary": "1-2 sentence rationale for the refined roadmap",
-              "refinements": [
-                { "skillName": "ExactSkillName", "estimatedHours": 8, "milestoneNote": "Tailored milestone note" }
-              ]
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.roadmapArchitectSkill(profile)
 
         val userPrompt = buildString {
             appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
@@ -333,22 +303,7 @@ class DeepSeekAgentService(
             return topicBreakdownFallback(step, focusTopic, staticCoreTopics, "${llmProvider.providerName} API key is not configured; using structured topic catalog.")
         }
 
-        val systemPrompt = """
-            You are an interactive technical tutor. Break the target skill into 3 to 4 concrete core sub-topics
-            and teach each sub-topic clearly with a concise example and a small practice task.
-            Respond ONLY with valid JSON:
-            {
-              "summary": "2 sentence overview tailored to the learner's background",
-              "subTopics": [
-                {
-                  "title": "Sub-topic title",
-                  "explanation": "Clear 2-3 sentence explanation",
-                  "example": "Short code snippet or concrete architectural example",
-                  "practiceTask": "Small hands-on exercise"
-                }
-              ]
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.topicDecomposerSkill(profile, step)
 
         val userPrompt = buildString {
             appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
@@ -416,21 +371,7 @@ class DeepSeekAgentService(
         }
 
         val prompt = buildPrompt(profile, gapAnalysis, pathResponse, focusQuestion, history)
-        val systemPrompt = """
-            You are an expert technical learning coach / Quest Giver with full access to the learner's pre-saved profile, 0-1 gap similarity scores, and active Quest Map.
-            Respond ONLY with valid JSON matching this schema:
-            {
-              "summary": "2-3 sentence tailored coaching overview",
-              "advice": [
-                {
-                  "skillName": "Skill name",
-                  "whyItMatters": "1 sentence tied to the user's goal",
-                  "miniProject": "Concrete hands-on mini-project",
-                  "resources": ["Official docs or practice idea"]
-                }
-              ]
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.careerCoachSkill(profile)
 
         return try {
             val content = llmProvider.completeJson(systemPrompt, prompt)
@@ -478,19 +419,7 @@ class DeepSeekAgentService(
             return teachFallback(step, request, knownSummary, "${llmProvider.providerName} API key not configured.")
         }
 
-        val systemPrompt = """
-            You are an interactive coding tutor like Swift Playgrounds.
-            Teach the requested topic using a clear analogy from the learner's known skills, a concise explanation,
-            a short runnable code example, and 2 common pitfalls. If the learner asked a question or continued a chat, answer it directly in context.
-            Respond ONLY with valid JSON:
-            {
-              "analogyFromKnown": "1-2 sentence analogy comparing to learner's known stack",
-              "explanation": "Clear 3-4 sentence explanation",
-              "codeExample": "Short, clean code example",
-              "commonPitfalls": ["Pitfall 1", "Pitfall 2"],
-              "answerToQuestion": "Direct answer if a question was asked, otherwise null"
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.interactiveTutorSkill(profile, step)
 
         val userPrompt = buildString {
             appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
@@ -550,20 +479,7 @@ class DeepSeekAgentService(
             return playgroundFallback(step, request, "${llmProvider.providerName} API key not configured.")
         }
 
-        val systemPrompt = """
-            You are an interactive code playground evaluator (like Swift Playgrounds live feedback).
-            Do NOT execute untrusted code — mentally trace the learner's code for the given exercise, simulate its console output,
-            judge whether it solves the exercise (passed: true/false), give encouraging mentor feedback tailored to their background, a hint if not passed,
-            and an optional short improvedSnippet.
-            Respond ONLY with valid JSON:
-            {
-              "passed": true,
-              "simulatedOutput": "Simulated console output or compile result",
-              "feedback": "2 sentence encouraging technical feedback",
-              "hint": "Optional hint if passed is false, else null",
-              "improvedSnippet": "Optional idiomatic improvement, else null"
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.codeReviewerSkill(profile, step)
 
         val userPrompt = buildString {
             appendLine(buildProfileBrief(profile, pathResponse = pathResponse))
@@ -603,21 +519,7 @@ class DeepSeekAgentService(
             return quizFallback(step, topicTitle, "${llmProvider.providerName} API key not configured.")
         }
 
-        val systemPrompt = """
-            Create 2 concise multiple-choice comprehension questions to verify the learner mastered the topic.
-            Each question must have 3-4 options and a 0-based correctIndex.
-            Respond ONLY with valid JSON:
-            {
-              "questions": [
-                {
-                  "question": "Short technical question",
-                  "options": ["Option A", "Option B", "Option C"],
-                  "correctIndex": 0,
-                  "explanation": "1 sentence explanation of why the answer is correct"
-                }
-              ]
-            }
-        """.trimIndent()
+        val systemPrompt = AgentPromptSkills.quizMasterSkill(profile, step)
 
         val userPrompt = buildString {
             appendLine(buildProfileBrief(profile, pathResponse = pathResponse))

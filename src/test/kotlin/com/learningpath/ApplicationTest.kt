@@ -331,9 +331,9 @@ class ApplicationTest {
             override fun isConfigured() = true
             override suspend fun completeJson(systemPrompt: String, userPrompt: String): String {
                 return when {
-                    "skill-gap analyst" in systemPrompt ->
+                    systemPrompt.contains("skill gaps", ignoreCase = true) ->
                         """{"summary":"Focus on Docker next.","suggestedSkills":["Kubernetes"]}"""
-                    "curriculum architect" in systemPrompt ->
+                    systemPrompt.contains("learning roadmap", ignoreCase = true) ->
                         """{"summary":"Tailored 6h Docker ramp.","refinements":[{"skillName":"Docker","estimatedHours":6,"milestoneNote":"Containerize your existing API"}]}"""
                     else -> """{"summary":"Fallback test"}"""
                 }
@@ -578,7 +578,7 @@ class ApplicationTest {
         val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
         val stepId = json.decodeFromString<LearningPathResponse>(
             client.get("/api/profiles/${profile.id}/path").bodyAsText()
-        ).path.steps.first().id
+        ).path.steps.first { it.skillName == "Kotlin" }.id
 
         val extract = json.decodeFromString<ExtractedProfileDraft>(
             client.post("/api/agent/extract-skills") {
@@ -659,17 +659,17 @@ class ApplicationTest {
             override val modelName = "mock-v2"
             override fun isConfigured() = true
             override suspend fun completeJson(systemPrompt: String, userPrompt: String): String = when {
-                "curriculum architect" in systemPrompt ->
+                systemPrompt.contains("learning roadmap", ignoreCase = true) ->
                     "Sure! Here is your JSON:\n{\"summary\":\"Clamped roadmap\",\"refinements\":[{\"skillName\":\"Kotlin\",\"estimatedHours\":999,\"milestoneNote\":\"Focus on coroutines\"}]}\nHope this helps!"
-                "extract technical skills" in systemPrompt ->
+                systemPrompt.contains("Extract verified technical skills", ignoreCase = true) ->
                     """{"experienceSummary":"Dev","skills":[{"name":"Python","level":"NINJA","yearsExperience":-5.0}]}"""
-                "interactive technical tutor" in systemPrompt ->
+                systemPrompt.contains("sub-topics", ignoreCase = true) ->
                     """{"summary":"Empty list","subTopics":[]}"""
-                "interactive coding tutor" in systemPrompt ->
+                systemPrompt.contains("interactive coding tutor", ignoreCase = true) ->
                     """{"analogyFromKnown":"ok","explanation":"   "}"""
-                "code playground evaluator" in systemPrompt ->
+                systemPrompt.contains("code playground evaluator", ignoreCase = true) ->
                     """{"passed":true,"simulatedOutput":"ok","feedback":""}"""
-                "comprehension questions" in systemPrompt ->
+                systemPrompt.contains("comprehension questions", ignoreCase = true) ->
                     """{"questions":[{"question":"Bad Q","options":["OnlyOne"],"correctIndex":99,"explanation":""}]}"""
                 else -> """{"summary":""}"""
             }
@@ -692,7 +692,7 @@ class ApplicationTest {
         val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
         val stepId = json.decodeFromString<LearningPathResponse>(
             client.get("/api/profiles/${profile.id}/path").bodyAsText()
-        ).path.steps.first().id
+        ).path.steps.first { it.skillName == "Kotlin" }.id
 
         // Prose-wrapped JSON parses cleanly AND clamps estimatedHours=999 -> 40
         val roadmap = json.decodeFromString<RoadmapRefineResponse>(
@@ -749,19 +749,19 @@ class ApplicationTest {
     @Test
     fun `canonical learner profile brief and chat history are passed into AI prompts`() = testApplication {
         environment { config = MapApplicationConfig() }
-        val capturedPrompts = mutableListOf<String>()
+        val capturedPrompts = mutableListOf<Pair<String, String>>()
         val spyProvider = object : LlmProvider {
             override val providerName = "spy-mock"
             override val modelName = "mock-spy"
             override fun isConfigured() = true
             override suspend fun completeJson(systemPrompt: String, userPrompt: String): String {
-                capturedPrompts += userPrompt
+                capturedPrompts += systemPrompt to userPrompt
                 return when {
-                    "interactive coding tutor" in systemPrompt ->
+                    systemPrompt.contains("interactive coding tutor", ignoreCase = true) ->
                         """{"analogyFromKnown":"Like C#","explanation":"Kotlin val is immutable.","codeExample":"val x = 1","commonPitfalls":["Reassigning val"],"answerToQuestion":"Use var if mutable."}"""
-                    "learning coach" in systemPrompt ->
+                    systemPrompt.contains("learning coaching", ignoreCase = true) ->
                         """{"summary":"Continue with Kotlin.","advice":[{"skillName":"Kotlin","whyItMatters":"Core language","miniProject":"CLI tool","resources":["kotlinlang.org"]}]}"""
-                    "comprehension questions" in systemPrompt ->
+                    systemPrompt.contains("comprehension questions", ignoreCase = true) ->
                         """{"questions":[{"question":"Which is immutable?","options":["val","var"],"correctIndex":0,"explanation":"val is read-only."}]}"""
                     else ->
                         """{"passed":true,"simulatedOutput":"1","feedback":"Good!"}"""
@@ -788,7 +788,7 @@ class ApplicationTest {
         val profile = json.decodeFromString<UserProfile>(created.bodyAsText())
         val stepId = json.decodeFromString<LearningPathResponse>(
             client.get("/api/profiles/${profile.id}/path").bodyAsText()
-        ).path.steps.first().id
+        ).path.steps.first { it.skillName == "Kotlin" }.id
 
         client.post("/api/agent/teach/${profile.id}/$stepId") {
             contentType(ContentType.Application.Json)
@@ -820,14 +820,16 @@ class ApplicationTest {
         }
 
         assertEquals(3, capturedPrompts.size)
-        capturedPrompts.forEach { prompt ->
-            assertTrue("=== LEARNER PROFILE BRIEF ===" in prompt, "Missing profile brief in prompt: $prompt")
-            assertTrue("4 years C# backend" in prompt)
-            assertTrue("C# (advanced, 4.0y)" in prompt)
-            assertTrue("Kotlin Backend" in prompt)
+        capturedPrompts.forEach { (sysPrompt, userPrompt) ->
+            assertTrue("Known skills: C# (advanced)" in sysPrompt, "Missing learner context in systemPrompt: $sysPrompt")
+            assertTrue("Background provided by learner/CV: 4 years C# backend" in sysPrompt)
+            assertTrue("=== LEARNER PROFILE BRIEF ===" in userPrompt, "Missing profile brief in userPrompt: $userPrompt")
+            assertTrue("4 years C# backend" in userPrompt)
+            assertTrue("C# (advanced, 4.0y)" in userPrompt)
+            assertTrue("Kotlin Backend" in userPrompt)
         }
-        assertTrue("What is val?" in capturedPrompts[0])
-        assertTrue("Start with Kotlin null safety." in capturedPrompts[1])
+        assertTrue("What is val?" in capturedPrompts[0].second)
+        assertTrue("Start with Kotlin null safety." in capturedPrompts[1].second)
     }
 
     @Test
